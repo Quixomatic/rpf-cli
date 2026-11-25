@@ -30,6 +30,7 @@ import { CliError, EXIT, usage } from '../out.ts';
 import { resolveFor, type Ctx } from '../context.ts';
 import { answered } from './auth.ts';
 import { prettierConfigFor } from './workspace.ts';
+import { nearestProject, syncSkills } from './skills.ts';
 import { cliText, rel, renderPull } from '../render.ts';
 
 /**
@@ -99,6 +100,7 @@ export interface InitOptions {
     gitignore?: boolean;
     git?: boolean;
     readme?: boolean;
+    skills?: boolean;
     pull?: boolean;
     requestId?: string;
 }
@@ -222,6 +224,7 @@ export function flagAnswers(o: InitOptions, given: (name: string) => boolean): I
     if (given('gitignore')) extras.gitignore = !!o.gitignore;
     if (given('git')) extras.git = !!o.git;
     if (given('readme')) extras.readme = !!o.readme;
+    if (given('skills')) extras.skills = !!o.skills;
     if (Object.keys(extras).length) a.extras = extras;
     return a;
 }
@@ -986,6 +989,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
             { value: 'prettierrc', label: '.prettierrc.json', hint: "React Portal's code style" },
             { value: 'gitignore', label: '.gitignore', hint: '.forge/ (the local base copy)' },
             { value: 'readme', label: 'README.md', hint: 'the next commands' },
+            { value: 'skills', label: 'Agent skills', hint: 'rpforge skills install (.claude/skills)' },
         ];
         if (!inRepo) opts.push({ value: 'git', label: 'git init', hint: 'not inside a repository' });
         const pick = answered(
@@ -999,12 +1003,14 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
         ex.prettierrc = pick.includes('prettierrc');
         ex.gitignore = pick.includes('gitignore');
         ex.readme = pick.includes('readme');
+        ex.skills = pick.includes('skills');
         ex.git = pick.includes('git');
     }
     const extras = {
         prettierrc: ex.prettierrc !== false,
         gitignore: ex.gitignore !== false,
         readme: ex.readme !== false,
+        skills: ex.skills !== false,
         git: ex.git !== undefined ? ex.git && !inRepo : !inRepo,
     };
 
@@ -1041,6 +1047,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
         if (extras.gitignore) local.push('write .gitignore');
         if (extras.readme) local.push('write README.md');
         if (extras.git) local.push('git init');
+        if (extras.skills) local.push('install the agent skills (.claude/skills)');
     } else
         local.push(app.reactPortal ? 'no local folder (React Portal owns the portal)' : 'no local folder (--no-pull)');
     if (human) {
@@ -1152,6 +1159,16 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
                 if (g.status === 0) files.push('.git/');
                 else ctx.out.info(k.yellow('warn ') + 'git init failed: ' + String(g.stderr || g.error || '').trim());
             }
+            if (extras.skills) {
+                // The project the folder belongs to (its repository, else the folder itself).
+                try {
+                    const r = syncSkills(join(nearestProject(folder), '.claude', 'skills'), { mode: 'install' });
+                    const n = r.skills.reduce((x, s) => x + s.created.length + s.updated.length, 0);
+                    files.push(`${rel(r.root)} (${r.skills.map((s) => s.name).join(', ')}; ${n} file(s))`);
+                } catch (e) {
+                    ctx.out.info(k.yellow('warn ') + 'skills install failed: ' + ((e as Error).message || e));
+                }
+            }
             mkdirSync(join(folder, '.forge'), { recursive: true });
             const saved: InitAnswers = JSON.parse(JSON.stringify(a));
             delete saved.folder;
@@ -1262,6 +1279,7 @@ export function registerInit(program: Command, run: Run): void {
         .option('--no-gitignore', "don't write .gitignore")
         .option('--no-git', "don't git init")
         .option('--no-readme', "don't write README.md")
+        .option('--no-skills', "don't install the agent skills into the project's .claude/skills")
         .option('--no-pull', "create the draft only; don't pull it into a folder")
         .option('--request-id <id>', 'idempotency key: a retry with the same id replays instead of duplicating');
     cmd.action(run((ctx) => init(ctx, cmd.opts() as InitOptions, cmd)));

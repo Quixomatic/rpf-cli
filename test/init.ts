@@ -263,6 +263,20 @@ try {
         sent
     );
 
+    ok(
+        'dry run: the local steps include the agent skills (default yes)',
+        Array.isArray(dry?.local) && dry.local.some((l: string) => /agent skills/.test(l)),
+        dry?.local
+    );
+    r = await cli(BASE.concat(['--update-set', 'Default', '--no-skills', '--dry-run']));
+    ok(
+        '--no-skills: no skills step, and the answers say so',
+        r.code === 0 &&
+            !json(r.out)?.local?.some((l: string) => /agent skills/.test(l)) &&
+            json(r.out)?.answers?.extras?.skills === false,
+        r
+    );
+
     posts.length = 0;
     r = await cli(BASE.concat(['--update-set', 'Default', '--no-pull']));
     ok(

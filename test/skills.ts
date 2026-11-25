@@ -30,8 +30,10 @@ import { Command, CommanderError } from 'commander';
 import { buildProgram } from '../src/program.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SKILLS = join(ROOT, 'skills');
 const DIST = process.argv.includes('--dist');
+// The source of the skills is forge-core's guides; the built package carries a copy in skills/ (checked equal below).
+const GUIDES = join(ROOT, '..', 'forge-core', 'guides');
+const SKILLS = DIST ? join(ROOT, 'skills') : GUIDES;
 const HOME = mkdtempSync(join(tmpdir(), 'rpforge-skills-'));
 const CLAUDE_HOME = join(HOME, 'claude-home');
 
@@ -249,6 +251,36 @@ for (const rel of listFiles(SKILLS)) {
     for (const m of text.matchAll(/\]\(([^)#\s]+\.md)(#[^)]*)?\)/g)) {
         const target = join(SKILLS, dirname(rel), m[1]);
         ok(`${rel}: link ${m[1]} resolves`, existsSync(target), target);
+    }
+}
+
+// One source (plan §5.4): the package's skills/ is an exact copy of forge-core's guides, and the MCP's resource
+// listing reads the same files.
+{
+    const { listGuides, readGuide } = await import('@x-312987/forge-core/guides.ts');
+    const guideFiles = listFiles(GUIDES);
+    const guides = listGuides(GUIDES);
+    ok(
+        'guides: every Markdown file is listed with a title and a description',
+        guides.length === guideFiles.filter((f) => f.endsWith('.md')).length &&
+            guides.every((g) => g.title && g.description),
+        guides.map((g) => [g.path, g.title, g.description.length])
+    );
+    ok(
+        'guides: readGuide returns the file and refuses paths outside the folder',
+        readGuide('react-portal/SKILL.md', GUIDES) === readFileSync(join(GUIDES, 'react-portal/SKILL.md'), 'utf8') &&
+            readGuide('../package.json', GUIDES) === null &&
+            readGuide('react-portal/../../x.md', GUIDES) === null,
+        null
+    );
+    if (DIST) {
+        const copy = listFiles(SKILLS);
+        ok(
+            'dist: skills/ holds exactly the guides (same files, same bytes)',
+            copy.join(',') === guideFiles.join(',') &&
+                copy.every((f) => sha(readFileSync(join(SKILLS, f))) === sha(readFileSync(join(GUIDES, f)))),
+            { copy, guideFiles }
+        );
     }
 }
 

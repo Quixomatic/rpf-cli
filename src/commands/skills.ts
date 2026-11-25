@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Command } from 'commander';
+import { guidesDir } from '@x-312987/forge-core/guides.ts';
 import { CliError, EXIT, usage } from '../out.ts';
 import type { Ctx } from '../context.ts';
 import { rel } from '../render.ts';
@@ -43,17 +43,15 @@ const sha256 = (b: Buffer | string) => createHash('sha256').update(b).digest('he
 
 /* ---------------- Where things are ---------------- */
 
-/** The package's skills/ folder: next to src/ (source) or dist/ (the built CLI). RPFORGE_SKILLS_DIR overrides. */
+/**
+ * The built-in skills: the package's skills/ folder (the built CLI; its build copies them from forge-core's guides,
+ * the same files the Forge MCP serves as resources), or forge-core's guides/ when running from source.
+ * RPFORGE_SKILLS_DIR overrides.
+ */
 export function bundledSkillsDir(): string {
     if (process.env.RPFORGE_SKILLS_DIR) return resolve(process.env.RPFORGE_SKILLS_DIR);
-    let d = dirname(fileURLToPath(import.meta.url));
-    for (let i = 0; i < 5; i++) {
-        const c = join(d, 'skills');
-        if (existsSync(join(c, 'react-portal', 'SKILL.md'))) return c;
-        const up = dirname(d);
-        if (up === d) break;
-        d = up;
-    }
+    const d = guidesDir();
+    if (d && existsSync(join(d, 'react-portal', 'SKILL.md'))) return d;
     throw new CliError(
         EXIT.failed,
         'skills_missing',
@@ -71,14 +69,18 @@ export function claudeHome(): string {
  * .git or .claude (never the home folder itself, whose .claude is the global one), else the current folder.
  */
 export function projectRoot(dir?: string): string {
-    const start = resolve(dir || process.cwd());
-    if (dir) return start;
+    return dir ? resolve(dir) : nearestProject(process.cwd());
+}
+
+/** The nearest folder at or above `start` with .git or .claude (never the home folder), else `start`. */
+export function nearestProject(start: string): string {
+    const from = resolve(start);
     const home = resolve(homedir());
-    let d = start;
+    let d = from;
     for (;;) {
         if (d !== home && (existsSync(join(d, '.git')) || existsSync(join(d, '.claude')))) return d;
         const up = dirname(d);
-        if (up === d) return start;
+        if (up === d) return from;
         d = up;
     }
 }

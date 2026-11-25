@@ -3,11 +3,11 @@
  * bundled in, and every third-party package left external (they're rpforge's own `dependencies`).
  *
  * No React Portal app source may ship in the public package: an import of the host (packages/portal-host) fails the
- * build, and scripts/check-pack.ts verifies the tarball. The theme color code is forge-core's own (MIT).
+ * build, and scripts/check-pack.ts verifies the tarball. skills/ is a copy of packages/forge-core/guides. The theme color code is forge-core's own (MIT).
  *
  *   bun run build
  */
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,8 +15,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CORE = resolve(ROOT, '..', 'forge-core', 'src');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const external = Object.keys(pkg.dependencies || {});
+const GUIDES = resolve(ROOT, '..', 'forge-core', 'guides');
 
 rmSync(join(ROOT, 'dist'), { recursive: true, force: true });
+// The built-in skills are forge-core's guides (the Forge MCP serves the same files): copied, never edited here.
+rmSync(join(ROOT, 'skills'), { recursive: true, force: true });
+cpSync(GUIDES, join(ROOT, 'skills'), { recursive: true });
 
 const result = await Bun.build({
     entrypoints: [join(ROOT, 'src', 'cli.ts')],
