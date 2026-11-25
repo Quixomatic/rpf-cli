@@ -71,6 +71,35 @@ workspace tracks.
 Where new workspaces go: `--dir`, else the profile's saved folder, else `./apps` when it exists, else the current
 folder. Pushes never delete records and never publish.
 
+## Lookups
+
+Read-only, so agents (and you) look things up on the instance instead of relying on copies that go stale.
+
+| Command | What it does |
+|---|---|
+| `rpforge portals` | Portals: slug, name, draft or live, owning app |
+| `rpforge components [query]` | Search the component catalog (`--kind widget|primitive|block|layout|utility`, `--limit`) |
+| `rpforge components get <ns/key>` | A component's import specifier, options schema, defaults, regions, exports |
+| `rpforge docs <query>` | Search the React Portal guide and API reference on the instance |
+| `rpforge docs read <path>` | Print a doc page (`--heading` for one section) |
+| `rpforge api <symbol>` | Exact API reference: `useServer`, `components:card`, `components:app/record-form` |
+| `rpforge themes` / `rpforge themes get <key>` | Themes and presets; a theme's tokens and stylesheet |
+| `rpforge themes generate --color <c>` | A contrast-checked light and dark token set from a brand color, made locally (`--out tokens.json`) |
+
+## Agent skills
+
+rpforge ships two Claude Code skills: `react-portal` (the workspace loop, the folder and `portal.mjs` formats,
+component conventions, the rules that keep code working on the instance) and `react-portal-theme` (designing themes).
+
+| Command | What it does |
+|---|---|
+| `rpforge skills install` | Copies them into the project's `.claude/skills/` (`--global`: `~/.claude/skills/`) |
+| `rpforge skills update` | Brings them up to this rpforge. A file you edited is left alone and reported (`--force` overwrites it, saving yours as `.orig`) |
+| `rpforge skills list` | What ships, and what's installed where |
+
+`.claude/skills/.rpforge-skills.json` records the version and each file's hash as written. `rpforge doctor` warns when
+installed skills are older than the CLI.
+
 ## Agents and CI
 
 `--json` prints one JSON document on stdout (for workspace commands, the same result object the Forge MCP's

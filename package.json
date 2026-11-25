@@ -1,7 +1,7 @@
 {
     "name": "rpforge",
     "version": "0.1.0",
-    "description": "React Portal from the terminal: instance profiles, sign-in, health checks and the Forge MCP server for ServiceNow instances running React Portal.",
+    "description": "React Portal from the terminal: instance profiles, sign-in, new draft portals, local workspaces, live lookups, built-in Claude Code skills, health checks and the Forge MCP server for ServiceNow instances running React Portal.",
     "type": "module",
     "license": "MIT",
     "bin": {
@@ -10,6 +10,7 @@
     },
     "files": [
         "dist",
+        "skills",
         "LICENSE",
         "README.md"
     ],
@@ -27,13 +28,14 @@
         "build": "bun run scripts/build.ts",
         "dev": "bun run src/cli.ts",
         "typecheck": "bunx tsc --noEmit",
-        "test": "bun run test/cli.ts && bun run test/init.ts",
-        "test:dist": "bun run build && bun run test/cli.ts --dist && bun run test/init.ts --dist",
+        "test": "bun run test/cli.ts && bun run test/init.ts && bun run test/skills.ts",
+        "test:dist": "bun run build && bun run test/cli.ts --dist && bun run test/init.ts --dist && bun run test/skills.ts --dist",
         "test:mcp": "bun run test/mcp.ts",
         "test:workspace": "bun run test/workspace.ts",
         "test:live": "bun run test/workspace.ts --live",
         "check:pack": "bun run build && bun run scripts/check-pack.ts",
-        "test:init": "bun run test/init.ts"
+        "test:init": "bun run test/init.ts",
+        "test:skills": "bun run test/skills.ts"
     },
     "dependencies": {
         "@clack/prompts": "1.9.0",

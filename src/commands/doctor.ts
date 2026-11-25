@@ -10,6 +10,7 @@ import { readProfiles, workspaceInstances, type Resolved } from '@x-312987/forge
 import { EXIT, errorJson, exitCodeOf } from '../out.ts';
 import { resolveFor, type Ctx } from '../context.ts';
 import { VERSION } from '../version.ts';
+import { skillsHealth } from './skills.ts';
 
 /**
  * `rpforge doctor`: local and instance health, one line per check (ok / warn / fail, with the fix). Read-only: one
@@ -101,6 +102,8 @@ export async function doctor(ctx: Ctx, o: { quick?: boolean }): Promise<void> {
             fix: 'reinstall rpforge',
         });
     }
+    const skills = skillsHealth(ctx.opts.dir);
+    if (skills) add({ id: 'skills', ...skills });
     const git = spawnSync('git', ['--version'], { encoding: 'utf8' });
     add(
         git.status === 0

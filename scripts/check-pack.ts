@@ -1,7 +1,8 @@
 /**
  * What `npm publish` would ship, checked (nothing is published): `npm pack --dry-run --json` must list only the
- * bundle, the license, the README and package.json, and the bundle must contain no React Portal app code (the
- * host, the server modules, Fluent, the seed) and no local settings or secrets.
+ * bundle, the built-in skills (skills/<name>/*.md), the license, the README and package.json; the bundle must contain
+ * no React Portal app code (the host, the server modules, Fluent, the seed) and no local settings or secrets; and
+ * neither the bundle nor the skills may name internal instances, apps, people or plans.
  *
  *   bun run build && bun run check:pack
  */
@@ -32,10 +33,14 @@ const fail = (m: string) => {
 console.log(
     `${info.name}@${info.version}: ${files.length} files, ${(info.size / 1024).toFixed(0)} KB packed, ${(info.unpackedSize / 1024).toFixed(0)} KB unpacked`
 );
+const SKILL_FILE = /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$/;
 for (const f of files) {
     console.log('  ' + f);
-    if (!ALLOWED.has(f)) fail(`unexpected file in the package: ${f}`);
+    if (!ALLOWED.has(f) && !SKILL_FILE.test(f)) fail(`unexpected file in the package: ${f}`);
 }
+const skillFiles = files.filter((f) => SKILL_FILE.test(f));
+for (const want of ['skills/react-portal/SKILL.md', 'skills/react-portal-theme/SKILL.md'])
+    if (!files.includes(want)) fail(`missing from the package: ${want}`);
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 if (pkg.license !== 'MIT') fail(`license is ${pkg.license}, expected MIT`);
 if (pkg.private) fail('package.json is private');
@@ -65,11 +70,26 @@ for (const [re, what] of MARKERS) {
     const m = bundle.match(re);
     if (m) fail(`bundle contains ${what}: "${m[0]}"`);
 }
+// The skills are public text too: the same internal markers, plus people and sys_ids.
+const SKILL_MARKERS: [RegExp, string][] = [
+    ...MARKERS.slice(-2),
+    [/\bjames\b|quixomatic/i, 'a person'],
+    [/\b[0-9a-f]{32}\b/, 'a sys_id'],
+    [/scripts\/seed|portal-host\//, 'repository paths'],
+];
+for (const f of skillFiles) {
+    const text = readFileSync(join(ROOT, f), 'utf8');
+    for (const [re, what] of SKILL_MARKERS) {
+        const m = text.match(re);
+        if (m) fail(`${f} contains ${what}: "${m[0]}"`);
+    }
+}
 // Which sources went in (Bun's path comments): only rpforge, forge-core and forge-mcp.
 const sources = [...new Set(Array.from(bundle.matchAll(/^\/\/ (\S+\.(?:ts|js|mjs|json))$/gm), (m) => m[1]))];
 for (const s of sources)
     if (!/^(src\/|\.\.\/forge-core\/src\/|\.\.\/forge-mcp\/src\/|package\.json$)/.test(s))
         fail(`unexpected source in the bundle: ${s}`);
+console.log(`skills: ${skillFiles.length} files`);
 console.log(
     `bundled sources: ${sources.length} (${sources.filter((s) => s.startsWith('../forge-core')).length} forge-core, ${sources.filter((s) => s.startsWith('../forge-mcp')).length} forge-mcp, ${sources.filter((s) => s.startsWith('src/')).length} rpforge)`
 );
