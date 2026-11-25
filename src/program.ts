@@ -5,6 +5,7 @@ import { VERSION } from './version.ts';
 import { registerAuth } from './commands/auth.ts';
 import { registerDoctor } from './commands/doctor.ts';
 import { registerMcp } from './commands/mcp.ts';
+import { registerWorkspace } from './commands/workspace.ts';
 
 /**
  * The rpforge command tree (commander). Global flags work before or after the command; every command runs through
@@ -12,7 +13,9 @@ import { registerMcp } from './commands/mcp.ts';
  */
 export function buildProgram(): Command {
     const program = new Command('rpforge')
-        .description('React Portal from the terminal: profiles, sign-in, doctor, and the Forge MCP server')
+        .description(
+            'React Portal from the terminal: local workspaces (pull, status, diff, resolve, check, push, rename), profiles, sign-in, doctor, and the Forge MCP server'
+        )
         .version(VERSION, '-v, --version')
         .option(
             '-p, --profile <name>',
@@ -20,7 +23,10 @@ export function buildProgram(): Command {
         )
         .option('--instance <url>', 'one-off run against an instance without a profile (sign-in from RP_* env)')
         .addOption(new Option('--kind <kind>', 'one-off sign-in kind').hideHelp())
-        .option('--dir <folder>', 'the workspace folder (default: the current folder and its parents)')
+        .option(
+            '--dir <folder>',
+            'the workspace folder (default: the current folder and its parents); for a new pull, where it goes'
+        )
         .option('--json', 'one JSON document on stdout; progress on stderr')
         .option('--no-interactive', 'never prompt: a missing answer is exit code 2')
         .option('-y, --yes', 'accept plans and confirmations')
@@ -47,6 +53,7 @@ export function buildProgram(): Command {
         };
 
     registerAuth(program, run);
+    registerWorkspace(program, run);
     registerDoctor(program, run);
     registerMcp(program, run);
     // Every subcommand reports usage errors the same way and exits through main().

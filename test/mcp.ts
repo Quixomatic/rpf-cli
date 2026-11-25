@@ -37,5 +37,21 @@ try {
 console.log(
     `tools: ${tools.length}; get_context → ${res.isError ? 'ERROR ' + text.slice(0, 200) : 'user ' + ctx.user}`
 );
+// create_theme from a brand color, as a dry run: the tokens are made locally by forge-core's color code.
+const theme: any = await client.callTool({
+    name: 'create_theme',
+    arguments: { key: 'rpforge-test-theme', name: 'rpforge test theme', from: { color: '#ff5c8a' }, dryRun: true },
+});
+const themeText = String(theme.content?.[0]?.text || '');
+let themeOk = false;
+try {
+    const t = JSON.parse(themeText);
+    themeOk = !theme.isError && t.dryRun !== false && !!t.contrast;
+    console.log(
+        `create_theme (color, dry run) → ${themeOk ? 'ok; contrast: ' + JSON.stringify(t.contrast) : themeText.slice(0, 300)}`
+    );
+} catch {
+    console.log(`create_theme (color, dry run) → ERROR ${themeText.slice(0, 300)}`);
+}
 await client.close();
-process.exit(tools.length >= 25 && !res.isError && ctx && ctx.user ? 0 : 1);
+process.exit(tools.length >= 25 && !res.isError && ctx && ctx.user && themeOk ? 0 : 1);

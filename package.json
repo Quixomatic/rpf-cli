@@ -30,6 +30,8 @@
         "test": "bun run test/cli.ts",
         "test:dist": "bun run build && bun run test/cli.ts --dist",
         "test:mcp": "bun run test/mcp.ts",
+        "test:workspace": "bun run test/workspace.ts",
+        "test:live": "bun run test/workspace.ts --live",
         "check:pack": "bun run build && bun run scripts/check-pack.ts"
     },
     "dependencies": {
@@ -38,6 +40,7 @@
         "@napi-rs/keyring": "2.1.2",
         "ajv": "8.17.1",
         "commander": "15.1.0",
+        "culori": "4.0.2",
         "picocolors": "1.1.1",
         "prettier": "3.6.1",
         "undici": "8.13.1"

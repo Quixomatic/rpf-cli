@@ -50,13 +50,16 @@ const MARKERS: [RegExp, string][] = [
         'ServiceNow server code (Glide / Fluent)',
     ],
     [/from ["'][^"']*portal-host[^"']*["']|\/\/ [^\n]*portal-host\//, 'the React Portal host (packages/portal-host)'],
-    [/\bculori\b|function generateTheme\b|function themeFromColor\b/, 'the host color code (utilities:color)'],
+    // The theme color code is forge-core's own (MIT, ../forge-core/src/color/); the host's registry module isn't.
+    [/utilities:color'\s*:|__REACT_PORTAL__/, 'the host runtime registry'],
     [
         /\/\/ [^\n]*\.\.\/\.\.\/src\/(server|fluent|client)\//,
         'React Portal app modules (src/server, src/fluent, src/client)',
     ],
     [/seed-template|seedPortal\(/, 'the demo seed'],
     [/RP_PASSWORD=\S|james\.freund|dev189813/, 'local settings or credentials'],
+    // Tool descriptions and help text are public: no internal plans, demo app names or repository paths.
+    [/\.plans\/|\bsaleswon\b|\bx_saw_|forge-f-test|TurboForge[\\/]react-portal/i, 'internal references'],
 ];
 for (const [re, what] of MARKERS) {
     const m = bundle.match(re);

@@ -10,8 +10,8 @@ import { resolveFor, runState, type Ctx } from '../context.ts';
  *   claude mcp add forge -- rpforge mcp --profile dev
  *
  * Workspace tools take paths (or names relative to the folder the client starts the server in); local workspaces
- * outside it are found through FORGE_WORKSPACE_ROOTS. Brand-color and CSS theme generation isn't in this build yet
- * (the color code is part of the React Portal app): create_theme takes full tokens.
+ * outside it are found through FORGE_WORKSPACE_ROOTS. create_theme from a brand color or pasted CSS uses
+ * forge-core's color code, as in the repo.
  */
 export async function mcp(ctx: Ctx): Promise<void> {
     const r = resolveFor(ctx);

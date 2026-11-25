@@ -37,7 +37,7 @@ import { VERSION } from '../version.ts';
 const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
 
 /** Prompt answers or a cancel. */
-function answered<T>(v: T): Exclude<T, symbol> {
+export function answered<T>(v: T): Exclude<T, symbol> {
     if (p.isCancel(v)) {
         p.cancel('Cancelled.');
         throw new CliError(EXIT.usage, 'cancelled', 'Cancelled');
