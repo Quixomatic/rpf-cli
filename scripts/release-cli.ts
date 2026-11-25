@@ -7,7 +7,7 @@
  *      for the dependencies, as users get it);
  *   3. with ONLY Node on PATH (no Bun): `rpforge --version`, `rpforge doctor --json` (your real profile store,
  *      read-only), `rpforge skills list`, `rpforge skills install --dir <tmp project>`;
- *   4. `npm view rpforge` (read-only): is the name still free, or which version is published;
+ *   4. `npm view @quixomatic/rpf` (read-only): is the name still free, or which version is published;
  *   5. prints the publish command for a person to run with their one-time code. It never publishes.
  *
  *   bun run release:cli [-- --profile <name>] [-- --keep]

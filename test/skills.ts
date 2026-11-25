@@ -234,7 +234,8 @@ const BANNED: [RegExp, string][] = [
     [/dev189813|forge-f-test|forge-ws-lab/i, 'an internal instance or lab portal'],
     [/saleswon|x_saw_/i, 'a private app'],
     [/\.plans\/|TurboForge[\\/]|react-portal[\\/]apps|scripts\/seed/i, 'an internal path'],
-    [/\bjames\b|quixomatic/i, 'a person'],
+    // The npm scope of the package itself (@quixomatic/rpf) is allowed; any other mention isn't.
+    [/\bjames\b|quixomatic(?!\/rpf\b)/i, 'a person'],
     [/\b[0-9a-f]{32}\b/, 'a sys_id'],
     [
         /\b(colour|behaviour|favourite|organis(e|ation)|customis|recognis|licence\b|centre\b|catalogue)/i,

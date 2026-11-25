@@ -86,7 +86,8 @@ for (const [re, what] of MARKERS) {
 // The skills are public text too: the same internal markers, plus people and sys_ids.
 const SKILL_MARKERS: [RegExp, string][] = [
     ...MARKERS.slice(-2),
-    [/\bjames\b|quixomatic/i, 'a person'],
+    // The npm scope of the package itself (@quixomatic/rpf) is allowed; any other mention isn't.
+    [/\bjames\b|quixomatic(?!\/rpf\b)/i, 'a person'],
     [/\b[0-9a-f]{32}\b/, 'a sys_id'],
     [/scripts\/seed|portal-host\//, 'repository paths'],
 ];

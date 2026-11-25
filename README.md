@@ -18,7 +18,7 @@ user through the instance's Forge API, so your React Portal roles apply. rpforge
 deletes a record.
 
 ```sh
-npm i -g rpforge
+npm i -g @quixomatic/rpf
 
 rpforge auth add dev --instance acme-dev --kind oauth-code
 rpforge auth login dev

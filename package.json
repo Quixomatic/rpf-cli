@@ -1,9 +1,12 @@
 {
-    "name": "rpforge",
+    "name": "@quixomatic/rpf",
     "version": "0.1.0",
     "description": "React Portal from the terminal: instance profiles, sign-in, new draft portals, local workspaces, live lookups, built-in Claude Code skills, health checks and the Forge MCP server for ServiceNow instances running React Portal.",
     "type": "module",
     "license": "MIT",
+    "publishConfig": {
+        "access": "public"
+    },
     "bin": {
         "rpforge": "dist/cli.mjs",
         "rpf": "dist/cli.mjs"
