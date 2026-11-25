@@ -1,0 +1,82 @@
+import { Command, CommanderError, Option } from 'commander';
+import { makeCtx, type Ctx, type GlobalOptions } from './context.ts';
+import { EXIT } from './out.ts';
+import { VERSION } from './version.ts';
+import { registerAuth } from './commands/auth.ts';
+import { registerDoctor } from './commands/doctor.ts';
+import { registerMcp } from './commands/mcp.ts';
+
+/**
+ * The rpforge command tree (commander). Global flags work before or after the command; every command runs through
+ * `run`, which builds the context (output mode, interactivity) and turns errors into the fixed exit codes.
+ */
+export function buildProgram(): Command {
+    const program = new Command('rpforge')
+        .description('React Portal from the terminal: profiles, sign-in, doctor, and the Forge MCP server')
+        .version(VERSION, '-v, --version')
+        .option(
+            '-p, --profile <name>',
+            'the profile to use (else RPFORGE_PROFILE, the workspace’s instance, the default)'
+        )
+        .option('--instance <url>', 'one-off run against an instance without a profile (sign-in from RP_* env)')
+        .addOption(new Option('--kind <kind>', 'one-off sign-in kind').hideHelp())
+        .option('--dir <folder>', 'the workspace folder (default: the current folder and its parents)')
+        .option('--json', 'one JSON document on stdout; progress on stderr')
+        .option('--no-interactive', 'never prompt: a missing answer is exit code 2')
+        .option('-y, --yes', 'accept plans and confirmations')
+        .option('--dry-run', 'every write becomes a dry run (FORGE_DRY_RUN)')
+        .option('--no-store', 'keep OAuth tokens in memory for this run only')
+        .option('-q, --quiet', 'no progress output')
+        .option('--debug', 'stack traces on errors')
+        .option('--no-color', 'plain output')
+        .showHelpAfterError()
+        .exitOverride();
+    program.configureOutput({ writeErr: (s) => process.stderr.write(s) });
+
+    const run =
+        (fn: (ctx: Ctx) => Promise<void> | void) =>
+        async (...args: any[]): Promise<void> => {
+            const cmd: Command = args[args.length - 1];
+            const opts = cmd.optsWithGlobals() as GlobalOptions;
+            const ctx = makeCtx(opts);
+            try {
+                await fn(ctx);
+            } catch (e) {
+                process.exitCode = ctx.out.error(cmd.name() === 'rpforge' ? '' : commandPath(cmd), e);
+            }
+        };
+
+    registerAuth(program, run);
+    registerDoctor(program, run);
+    registerMcp(program, run);
+    // Every subcommand reports usage errors the same way and exits through main().
+    for (const c of allCommands(program)) c.exitOverride().showHelpAfterError();
+    return program;
+}
+
+function allCommands(c: Command): Command[] {
+    return c.commands.flatMap((x) => [x, ...allCommands(x)]);
+}
+
+function commandPath(cmd: Command): string {
+    const names: string[] = [];
+    for (let c: Command | null = cmd; c && c.parent; c = c.parent) names.unshift(c.name());
+    return names.join(' ');
+}
+
+/** Run the CLI: returns the exit code (usage errors 2, help / version 0). */
+export async function main(argv: string[]): Promise<number> {
+    const program = buildProgram();
+    try {
+        await program.parseAsync(argv, { from: 'user' });
+    } catch (e) {
+        if (e instanceof CommanderError) {
+            if (e.code === 'commander.helpDisplayed' || e.code === 'commander.version' || e.code === 'commander.help')
+                return EXIT.ok;
+            if (e.code === 'commander.executeSubCommandAsync') return EXIT.ok;
+            return EXIT.usage;
+        }
+        throw e;
+    }
+    return typeof process.exitCode === 'number' ? process.exitCode : EXIT.ok;
+}
