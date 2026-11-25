@@ -30,6 +30,8 @@ function ok(label: string, cond: unknown, detail?: unknown): void {
 
 /* ---------------- mock instance ---------------- */
 let killSwitch = true;
+/** true = an instance from before the version handshake (no forgeApi / reactPortal / globalHelpers in /status). */
+let legacy = false;
 const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -46,7 +48,8 @@ const server = Bun.serve({
                 { status: 401 }
             );
         if (u.pathname === '/api/x_312987_portal/rp_forge/status') {
-            if (req.headers.get('x-rp-client') !== 'forge-mcp') return new Response('missing header', { status: 400 });
+            if (req.headers.get('x-rp-client') !== 'rpforge') return new Response('missing header', { status: 400 });
+            const versions = legacy ? {} : { reactPortal: '1.53.0', forgeApi: 1, globalHelpers: '1.7.0' };
             return Response.json({
                 result: killSwitch
                     ? {
@@ -56,9 +59,10 @@ const server = Bun.serve({
                               capabilities: { author: true, design: true, publish: false },
                               instance: 'mock',
                               client: req.headers.get('x-rp-client-version'),
+                              ...versions,
                           },
                       }
-                    : { data: { enabled: false, property: 'x_312987_portal.forge.mcp.enabled' } },
+                    : { data: { enabled: false, property: 'x_312987_portal.forge.mcp.enabled', ...versions } },
             });
         }
         if (u.pathname === '/api/now/table/sys_app') {
@@ -244,16 +248,29 @@ try {
     const doc = json(r.out);
     const check = (id: string) => doc && doc.checks.find((c: any) => c.id === id);
     ok('doctor: ok overall (exit 0)', r.code === 0 && doc.ok === true, r);
+    ok('doctor: Forge API level 1 → ok', check('forgeApi')?.level === 'ok', check('forgeApi'));
     ok(
-        'doctor: Forge API level unknown → a warning (pre-S1 server)',
-        check('forgeApi')?.level === 'warn',
-        check('forgeApi')
-    );
-    ok(
-        'doctor: versions from sys_app',
-        /1\.50\.0/.test(check('reactPortal')?.message) && check('globalHelpers')?.level === 'ok',
+        'doctor: versions from /status',
+        /1\.53\.0/.test(check('reactPortal')?.message) &&
+            check('globalHelpers')?.level === 'ok' &&
+            /1\.7\.0/.test(check('globalHelpers')?.message),
         doc?.checks
     );
+    legacy = true;
+    {
+        const lr = await cli(['doctor', '--json', '-p', 'dev']);
+        const ld = json(lr.out);
+        const lc = (id: string) => ld && ld.checks.find((c: any) => c.id === id);
+        ok(
+            'doctor: pre-handshake instance → level unknown and versions are warnings, still exit 0',
+            lr.code === 0 &&
+                lc('forgeApi')?.level === 'warn' &&
+                lc('reactPortal')?.level === 'warn' &&
+                lc('globalHelpers')?.level === 'warn',
+            ld?.checks
+        );
+    }
+    legacy = false;
     ok(
         'doctor: env key store readable',
         check('store')?.level === 'ok' && /env key/.test(check('store').message),

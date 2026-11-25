@@ -1,8 +1,8 @@
 # rpforge
 
 React Portal from the terminal. `rpforge` (alias `rpf`) keeps instance profiles and sign-in for ServiceNow instances
-running React Portal, works on portals as local files (pull, status, diff, resolve, check, push), checks an
-instance's health, and runs the Forge MCP server for Claude Code and Claude Desktop. `init` comes in a later release.
+running React Portal, sets up new draft portals (`init`), works on portals as local files (pull, status, diff, resolve,
+check, push), checks an instance's health, and runs the Forge MCP server for Claude Code and Claude Desktop.
 
 Needs Node 24 or newer, and React Portal on the instance with Forge enabled (`x_312987_portal.forge.mcp.enabled`).
 
@@ -11,6 +11,7 @@ npm i -g rpforge
 rpforge auth add dev --instance dev12345 --kind oauth-code
 rpforge auth login dev
 rpforge doctor
+rpforge init                      # a new draft portal and its workspace, step by step
 rpforge pull my-portal --update-set "My portal"
 cd my-portal && rpforge status
 claude mcp add forge -- rpforge mcp --profile dev
@@ -41,6 +42,14 @@ Manager, macOS Keychain, Linux Secret Service). Without a keyring (CI, container
 Which profile a command uses: `--profile`, else `RPFORGE_PROFILE`, else (inside a workspace) the profile whose
 instance the workspace tracks, else the default.
 
+## New portals
+
+`rpforge init` asks for the owning application, the update set (an existing one, or a new one), the name and slug, where to start from (a template, a copy of a portal, or empty), the layout, the theme (keep, a theme or preset, an editable copy, or one made from a brand color), brand, navigation and audience, and the local folder. It shows the instance's dry-run plan, creates the portal as a draft (never published), and pulls it into the folder. Every question has a flag (`rpforge init --help`); `--answers <file>` supplies them all (`--answers-schema` prints the format), `--no-interactive` never prompts, `--yes` accepts the plan, `--dry-run` stops after it.
+
+```bash
+rpforge init --no-interactive --app x_acme_hr --new-update-set --name "HR Portal" --brand-color "#2563eb" --yes
+```
+
 ## Workspaces
 
 A workspace is a folder holding one portal as files (`portal.mjs`, `components/`, `themes/`, `assets/`), its
@@ -57,6 +66,7 @@ workspace tracks.
 | `rpforge check` | Prettier, lint, the instance compile and the push dry run, without writing (`--tsc`, `--update-set`) |
 | `rpforge push` | The dry run (the instance's plan and its hash), then, confirmed, exactly that plan. `--plan-hash <h>` pushes a plan seen earlier. `--force` overwrites instance changes and needs the portal slug typed back (`--confirm <slug>`, with `--yes` when nobody is at a terminal) |
 | `rpforge rename <from> <to>` | Renames a record so a push updates it instead of creating a new one |
+| `rpforge new component <ns>/<key>` | Scaffolds `components/@<ns>/<key>/` (`component.json`, `main.tsx`, an options schema for widgets, blocks and layouts); `--kind widget|primitive|block|layout|utility`. `check` compiles it, `push` creates it |
 
 Where new workspaces go: `--dir`, else the profile's saved folder, else `./apps` when it exists, else the current
 folder. Pushes never delete records and never publish.

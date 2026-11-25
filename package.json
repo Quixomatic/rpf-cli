@@ -27,12 +27,13 @@
         "build": "bun run scripts/build.ts",
         "dev": "bun run src/cli.ts",
         "typecheck": "bunx tsc --noEmit",
-        "test": "bun run test/cli.ts",
-        "test:dist": "bun run build && bun run test/cli.ts --dist",
+        "test": "bun run test/cli.ts && bun run test/init.ts",
+        "test:dist": "bun run build && bun run test/cli.ts --dist && bun run test/init.ts --dist",
         "test:mcp": "bun run test/mcp.ts",
         "test:workspace": "bun run test/workspace.ts",
         "test:live": "bun run test/workspace.ts --live",
-        "check:pack": "bun run build && bun run scripts/check-pack.ts"
+        "check:pack": "bun run build && bun run scripts/check-pack.ts",
+        "test:init": "bun run test/init.ts"
     },
     "dependencies": {
         "@clack/prompts": "1.9.0",

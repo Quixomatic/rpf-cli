@@ -12,13 +12,10 @@ import { resolveFor, type Ctx } from '../context.ts';
 import { VERSION } from '../version.ts';
 
 /**
- * `rpforge doctor` (.plans/rp-cli.md §4.6): local and instance health, one line per check (ok / warn / fail, with
- * the fix). Read-only: GET /status, plus two Table API reads of sys_app for the React Portal and Global Helpers
- * versions (warn, not fail, when the user can't read sys_app).
- *
- * What today's /status returns: enabled, user, capabilities { author, design, publish }, instance (or, with the
- * kill switch off, only enabled: false and the property). The versions and the Forge API level come with server
- * change S1 (phase C3); until then the level is "unknown" (a warning) and the versions come from sys_app.
+ * `rpforge doctor`: local and instance health, one line per check (ok / warn / fail, with the fix). Read-only: one
+ * GET /status, which reports enabled, user, capabilities { author, design, publish }, instance, and the versions:
+ * reactPortal (the app), forgeApi (the API level), globalHelpers (the helper's API version, null when missing). An
+ * instance from before the handshake reports none of them: the level is "unknown" and the versions are warnings.
  *
  * Exit code: 0 when nothing failed; otherwise the first failure's class (3 sign-in, 4 kill switch off /
  * incompatible, 5 network), else 1.
@@ -34,11 +31,10 @@ interface Check {
 }
 
 const PINNED_PRETTIER = '3.6.1';
-const REACT_PORTAL_SCOPE = 'x_312987_portal';
-const GLOBAL_HELPERS_APP = 'e4be8f1e4dc34cd2af5c421050ecce8b';
 /** Global Helpers versions Forge features need (.plans/rp-cli.md §4.6). */
 const HELPERS_SWITCH = '1.3.0';
 const HELPERS_IMAGES = '1.6.0';
+const HELPERS_UPDATE_SETS = '1.7.0';
 
 function cmpVersion(a: string, b: string): number {
     const pa = String(a)
@@ -49,11 +45,6 @@ function cmpVersion(a: string, b: string): number {
         .map((x) => parseInt(x, 10) || 0);
     for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
     return 0;
-}
-
-async function appVersion(client: ForgeClient, query: string): Promise<{ version: string; name: string } | null> {
-    const rows = await client.tableRead('sys_app', query, ['name', 'version'], 1);
-    return rows.length ? { version: rows[0].version, name: rows[0].name } : null;
 }
 
 export async function doctor(ctx: Ctx, o: { quick?: boolean }): Promise<void> {
@@ -247,55 +238,52 @@ export async function doctor(ctx: Ctx, o: { quick?: boolean }): Promise<void> {
                 exit: compat.state === 'too-old' ? EXIT.incompatible : undefined,
             });
             if (!o.quick) {
-                try {
-                    const rp = status.reactPortal
-                        ? { version: status.reactPortal, name: 'React Portal' }
-                        : await appVersion(client, `scope=${REACT_PORTAL_SCOPE}`);
-                    add(
-                        rp
-                            ? { id: 'reactPortal', level: 'ok', message: `React Portal ${rp.version}` }
-                            : { id: 'reactPortal', level: 'warn', message: 'React Portal app not found in sys_app' }
-                    );
-                } catch (e) {
-                    add({
-                        id: 'reactPortal',
-                        level: 'warn',
-                        message: `React Portal version unknown (${errorJson(e).message})`,
-                    });
-                }
-                try {
-                    const gh = status.globalHelpers
-                        ? { version: status.globalHelpers, name: 'Global Helpers' }
-                        : await appVersion(client, `sys_id=${GLOBAL_HELPERS_APP}`);
-                    if (!gh)
-                        add({
-                            id: 'globalHelpers',
-                            level: 'warn',
-                            message: 'React Portal Global Helpers not installed',
-                            fix: 'app switching and image writes need it',
-                        });
-                    else if (cmpVersion(gh.version, HELPERS_SWITCH) < 0)
-                        add({
-                            id: 'globalHelpers',
-                            level: 'warn',
-                            message: `Global Helpers ${gh.version}: below ${HELPERS_SWITCH} (app switching)`,
-                            fix: 'update the Global Helpers app',
-                        });
-                    else if (cmpVersion(gh.version, HELPERS_IMAGES) < 0)
-                        add({
-                            id: 'globalHelpers',
-                            level: 'warn',
-                            message: `Global Helpers ${gh.version}: below ${HELPERS_IMAGES} (image writes)`,
-                            fix: 'update the Global Helpers app',
-                        });
-                    else add({ id: 'globalHelpers', level: 'ok', message: `Global Helpers ${gh.version}` });
-                } catch (e) {
+                add(
+                    status.reactPortal
+                        ? { id: 'reactPortal', level: 'ok', message: `React Portal ${status.reactPortal}` }
+                        : {
+                              id: 'reactPortal',
+                              level: 'warn',
+                              message: 'React Portal version not reported (an instance from before the handshake)',
+                              fix: 'update React Portal on the instance',
+                          }
+                );
+                const gh = status.globalHelpers ? String(status.globalHelpers) : '';
+                if (!('globalHelpers' in status))
                     add({
                         id: 'globalHelpers',
                         level: 'warn',
-                        message: `Global Helpers version unknown (${errorJson(e).message})`,
+                        message: 'Global Helpers version not reported (an instance from before the handshake)',
                     });
-                }
+                else if (!gh)
+                    add({
+                        id: 'globalHelpers',
+                        level: 'warn',
+                        message: 'React Portal Global Helpers not installed',
+                        fix: 'app switching, init and image writes need it',
+                    });
+                else if (cmpVersion(gh, HELPERS_SWITCH) < 0)
+                    add({
+                        id: 'globalHelpers',
+                        level: 'warn',
+                        message: `Global Helpers ${gh}: below ${HELPERS_SWITCH} (app switching, init)`,
+                        fix: 'update the Global Helpers app',
+                    });
+                else if (cmpVersion(gh, HELPERS_IMAGES) < 0)
+                    add({
+                        id: 'globalHelpers',
+                        level: 'warn',
+                        message: `Global Helpers ${gh}: below ${HELPERS_IMAGES} (image writes)`,
+                        fix: 'update the Global Helpers app',
+                    });
+                else if (cmpVersion(gh, HELPERS_UPDATE_SETS) < 0)
+                    add({
+                        id: 'globalHelpers',
+                        level: 'warn',
+                        message: `Global Helpers ${gh}: below ${HELPERS_UPDATE_SETS} (init can't create update sets)`,
+                        fix: 'update the Global Helpers app',
+                    });
+                else add({ id: 'globalHelpers', level: 'ok', message: `Global Helpers ${gh}` });
             }
         }
     }
@@ -324,6 +312,6 @@ export function registerDoctor(
         .description(
             'Check Node, Prettier, git, the credential store, the profile, and the instance (kill switch, roles, versions, Forge API level)'
         )
-        .option('--quick', 'skip the version reads (sys_app)');
+        .option('--quick', 'skip the version checks');
     cmd.action(run((ctx) => doctor(ctx, cmd.opts())));
 }

@@ -6,6 +6,8 @@ import { registerAuth } from './commands/auth.ts';
 import { registerDoctor } from './commands/doctor.ts';
 import { registerMcp } from './commands/mcp.ts';
 import { registerWorkspace } from './commands/workspace.ts';
+import { registerInit } from './commands/init.ts';
+import { registerNew } from './commands/new.ts';
 
 /**
  * The rpforge command tree (commander). Global flags work before or after the command; every command runs through
@@ -14,7 +16,7 @@ import { registerWorkspace } from './commands/workspace.ts';
 export function buildProgram(): Command {
     const program = new Command('rpforge')
         .description(
-            'React Portal from the terminal: local workspaces (pull, status, diff, resolve, check, push, rename), profiles, sign-in, doctor, and the Forge MCP server'
+            'React Portal from the terminal: init (a new draft portal and its workspace), local workspaces (pull, status, diff, resolve, check, push, rename, new component), profiles, sign-in, doctor, and the Forge MCP server'
         )
         .version(VERSION, '-v, --version')
         .option(
@@ -53,7 +55,9 @@ export function buildProgram(): Command {
         };
 
     registerAuth(program, run);
+    registerInit(program, run);
     registerWorkspace(program, run);
+    registerNew(program, run);
     registerDoctor(program, run);
     registerMcp(program, run);
     // Every subcommand reports usage errors the same way and exits through main().
