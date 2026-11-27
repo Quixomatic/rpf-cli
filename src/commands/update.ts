@@ -1,0 +1,129 @@
+import { spawnSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import type { Command } from 'commander';
+import { rpforgeHome } from '@quixomatic/forge-core/profiles/store.ts';
+import { readProfiles } from '@quixomatic/forge-core/profiles/profiles.ts';
+import {
+    detectInstaller,
+    fetchLatest,
+    installCommand,
+    isNewer,
+    noticeText,
+    readCache,
+    refreshCache,
+    silenceReason,
+    writeCache,
+    type Installer,
+} from '@quixomatic/forge-core/update/update-check.ts';
+import { CliError, EXIT } from '../out.ts';
+import type { Ctx, GlobalOptions } from '../context.ts';
+import { VERSION } from '../version.ts';
+
+/**
+ * `rpf update` / `rpf update --check`, and the background update notice every other command shows
+ * (.plans/rpf-dev-and-forge.md §11). The registry is only asked once a day (cached in ~/.rpforge/update-check.json);
+ * the notice reads the cache, so a command never waits on the network for it.
+ */
+
+type Run = (fn: (ctx: Ctx) => Promise<void> | void) => (...a: any[]) => Promise<void>;
+
+/** The running CLI's entry script, symlinks resolved (npm's global bin is a symlink or a .cmd shim). */
+function entryPath(): string {
+    try {
+        return realpathSync(process.argv[1] || '');
+    } catch {
+        return process.argv[1] || '';
+    }
+}
+
+/** How this rpf was installed. */
+export function currentInstaller(): Installer {
+    return detectInstaller(entryPath(), process.env.npm_config_user_agent);
+}
+
+/** The config's updateCheck switch (a broken config file must not break the notice path). */
+function configEnabled(): boolean | undefined {
+    try {
+        return readProfiles().defaults.updateCheck;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * After a command: print the notice from the cache when a newer version is known, then refresh a stale cache in
+ * the background for next time. Never throws, never writes to stdout, and does nothing for `mcp` (stdio is the
+ * protocol there) or whenever silenceReason() says so.
+ * @param opts the command's global flags
+ * @param command the top-level command name that ran
+ */
+export async function afterCommand(opts: GlobalOptions, command: string): Promise<void> {
+    try {
+        const reason = silenceReason({
+            env: process.env,
+            tty: !!process.stderr.isTTY,
+            json: !!opts.json,
+            quiet: !!opts.quiet,
+            protocol: command === 'mcp' || command === 'dev-mcp',
+            configEnabled: configEnabled(),
+        });
+        // `rpf update` reports versions itself.
+        if (reason || command === 'update') return;
+        const home = rpforgeHome();
+        const cached = readCache(home);
+        if (cached && isNewer(VERSION, cached.latest))
+            process.stderr.write(`\n${noticeText(VERSION, cached.latest as string, currentInstaller())}\n`);
+        // Bounded by fetchLatest's 2 s timeout; the CLI exits right after, so a slow registry costs at most that.
+        await refreshCache(home, fetch as any);
+    } catch {
+        // The update check must never affect a command's outcome.
+    }
+}
+
+/** `rpf update [--check]`. */
+async function update(ctx: Ctx, o: { check?: boolean }): Promise<void> {
+    const latest = await fetchLatest(fetch as any, 8000);
+    if (!latest) throw new CliError(EXIT.failed, 'registry', 'Could not reach the npm registry to check for updates');
+    try {
+        writeCache(rpforgeHome(), { checkedAt: Date.now(), latest });
+    } catch {
+        // Cache is a convenience only.
+    }
+    const installer = currentInstaller();
+    const cmd = installCommand(installer);
+    const newer = isNewer(VERSION, latest);
+    ctx.out.result('update', {
+        current: VERSION,
+        latest,
+        updateAvailable: newer,
+        installer,
+        installCommand: cmd.text,
+    });
+    if (!newer) {
+        ctx.out.line(`rpf ${VERSION} is the latest version.`);
+        return;
+    }
+    ctx.out.line(`rpf ${latest} is available (you have ${VERSION}).`);
+    if (o.check) {
+        ctx.out.line(`Update with: ${cmd.text}`);
+        return;
+    }
+    if (installer === 'unknown') {
+        ctx.out.line(`Couldn't tell how rpf was installed. Update with: ${cmd.text}`);
+        return;
+    }
+    ctx.out.info(`Running: ${cmd.text}`);
+    // shell: true so Windows finds npm.cmd / pnpm.cmd; the arguments are fixed strings, never user input.
+    const r = spawnSync(cmd.cmd, cmd.args, { stdio: ctx.opts.json ? 'ignore' : 'inherit', shell: true });
+    if (r.status !== 0)
+        throw new CliError(EXIT.failed, 'update_failed', `The install command failed (exit ${r.status}): ${cmd.text}`);
+    ctx.out.line(`Updated to rpf ${latest}.`);
+}
+
+export function registerUpdate(program: Command, run: Run): void {
+    program
+        .command('update')
+        .description('Update rpf to the latest version (detects npm / pnpm / bun / yarn); --check only reports')
+        .option('--check', 'only check the registry and report')
+        .action(run((ctx) => update(ctx, ctx.opts as any)));
+}

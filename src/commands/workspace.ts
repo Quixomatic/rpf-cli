@@ -2,22 +2,22 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { ForgeClient } from '@x-312987/forge-core/client.ts';
-import { configureWorkspace, MANIFEST } from '@x-312987/forge-core/workspace/layout.ts';
-import { instanceKey, readManifest } from '@x-312987/forge-core/workspace/manifest.ts';
-import { pull as enginePull } from '@x-312987/forge-core/workspace/pull.ts';
-import { status as engineStatus } from '@x-312987/forge-core/workspace/status.ts';
-import { diff as engineDiff, type Against } from '@x-312987/forge-core/workspace/diff.ts';
-import { resolveEntries, type ResolveAction } from '@x-312987/forge-core/workspace/resolve.ts';
-import { check as engineCheck } from '@x-312987/forge-core/workspace/check.ts';
-import { push as enginePush } from '@x-312987/forge-core/workspace/push.ts';
-import { rename as engineRename } from '@x-312987/forge-core/workspace/rename.ts';
+import { ForgeClient } from '@quixomatic/forge-core/client.ts';
+import { configureWorkspace, MANIFEST } from '@quixomatic/forge-core/workspace/layout.ts';
+import { instanceKey, readManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
+import { pull as enginePull } from '@quixomatic/forge-core/workspace/pull.ts';
+import { status as engineStatus } from '@quixomatic/forge-core/workspace/status.ts';
+import { diff as engineDiff, type Against } from '@quixomatic/forge-core/workspace/diff.ts';
+import { resolveEntries, type ResolveAction } from '@quixomatic/forge-core/workspace/resolve.ts';
+import { check as engineCheck } from '@quixomatic/forge-core/workspace/check.ts';
+import { push as enginePush } from '@quixomatic/forge-core/workspace/push.ts';
+import { rename as engineRename } from '@quixomatic/forge-core/workspace/rename.ts';
 import {
     AmbiguousProfile,
     findWorkspace,
     readProfiles,
     type Resolved,
-} from '@x-312987/forge-core/profiles/profiles.ts';
+} from '@quixomatic/forge-core/profiles/profiles.ts';
 import { CliError, EXIT, usage } from '../out.ts';
 import { resolveFor, type Ctx } from '../context.ts';
 import { answered } from './auth.ts';

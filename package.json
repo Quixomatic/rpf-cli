@@ -32,13 +32,14 @@
         "build": "bun run scripts/build.ts",
         "dev": "bun run src/cli.ts",
         "typecheck": "bunx tsc --noEmit",
-        "test": "bun run test/cli.ts && bun run test/init.ts && bun run test/skills.ts && bun run test/seed.ts",
+        "test": "bun run test/update.ts && bun run test/cli.ts && bun run test/init.ts && bun run test/skills.ts && bun run test/seed.ts",
         "test:dist": "bun run build && bun run test/cli.ts --dist && bun run test/init.ts --dist && bun run test/skills.ts --dist && bun run test/seed.ts --dist",
         "test:mcp": "bun run test/mcp.ts",
         "test:workspace": "bun run test/workspace.ts",
         "test:live": "bun run test/workspace.ts --live",
         "check:pack": "bun run build && bun run scripts/check-pack.ts",
         "test:init": "bun run test/init.ts",
+        "test:update": "bun run test/update.ts",
         "test:skills": "bun run test/skills.ts",
         "test:seed": "bun run test/seed.ts",
         "release:cli": "bun run scripts/release-cli.ts"
@@ -50,8 +51,10 @@
         "ajv": "8.17.1",
         "commander": "15.1.0",
         "culori": "4.0.2",
+        "esbuild": "0.28.2",
         "picocolors": "1.1.1",
         "prettier": "3.6.1",
+        "tailwindcss": "4.3.5",
         "undici": "8.13.1"
     },
     "devDependencies": {

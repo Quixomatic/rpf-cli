@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { configureWorkspace } from '@x-312987/forge-core/workspace/layout.ts';
+import { configureWorkspace } from '@quixomatic/forge-core/workspace/layout.ts';
 import { resolveFor, runState, type Ctx } from '../context.ts';
 
 /**

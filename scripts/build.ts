@@ -8,6 +8,7 @@
  *   bun run build
  */
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,6 +22,17 @@ rmSync(join(ROOT, 'dist'), { recursive: true, force: true });
 // The built-in skills are forge-core's guides (the Forge MCP serves the same files): copied, never edited here.
 rmSync(join(ROOT, 'skills'), { recursive: true, force: true });
 cpSync(GUIDES, join(ROOT, 'skills'), { recursive: true });
+
+// The dev host (`rpf dev`): built by packages/dev-host (its own licensing guard and kit drift check), copied into
+// assets/dev-host without source maps (they'd only repeat the kit sources and add megabytes).
+const DEV_HOST = resolve(ROOT, '..', 'dev-host');
+const dh = spawnSync(process.execPath, ['run', join(DEV_HOST, 'scripts', 'build.ts')], { stdio: 'inherit' });
+if (dh.status !== 0) process.exit(1);
+rmSync(join(ROOT, 'assets', 'dev-host'), { recursive: true, force: true });
+cpSync(join(DEV_HOST, 'dist'), join(ROOT, 'assets', 'dev-host'), {
+    recursive: true,
+    filter: (src) => !src.endsWith('.map'),
+});
 
 const result = await Bun.build({
     entrypoints: [join(ROOT, 'src', 'cli.ts')],
@@ -36,8 +48,8 @@ const result = await Bun.build({
         {
             name: 'rpforge-sources',
             setup(build) {
-                build.onResolve({ filter: /^@x-312987\/forge-core(\/.*)?$/ }, (a) => {
-                    const sub = a.path.slice('@x-312987/forge-core'.length).replace(/^\//, '');
+                build.onResolve({ filter: /^@quixomatic\/forge-core(\/.*)?$/ }, (a) => {
+                    const sub = a.path.slice('@quixomatic/forge-core'.length).replace(/^\//, '');
                     return { path: sub ? join(CORE, sub) : join(CORE, 'index.ts') };
                 });
                 build.onResolve({ filter: /portal-host/ }, (a) => {

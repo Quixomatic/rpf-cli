@@ -11,6 +11,11 @@ import { registerNew } from './commands/new.ts';
 import { registerLookup } from './commands/lookup.ts';
 import { registerSkills } from './commands/skills.ts';
 import { registerSeed } from './commands/seed.ts';
+import { afterCommand, registerUpdate } from './commands/update.ts';
+import { registerDev } from './commands/dev.ts';
+
+/** The command that ran (top-level name and flags), for the update notice after it. */
+const lastRun: { opts: GlobalOptions | null; name: string } = { opts: null, name: '' };
 
 /**
  * The rpforge command tree (commander). Global flags work before or after the command; every command runs through
@@ -50,6 +55,8 @@ export function buildProgram(): Command {
             const cmd: Command = args[args.length - 1];
             const opts = cmd.optsWithGlobals() as GlobalOptions;
             const ctx = makeCtx(opts);
+            lastRun.opts = opts;
+            lastRun.name = topName(cmd);
             try {
                 await fn(ctx);
             } catch (e) {
@@ -66,6 +73,8 @@ export function buildProgram(): Command {
     registerSkills(program, run);
     registerDoctor(program, run);
     registerMcp(program, run);
+    registerUpdate(program, run);
+    registerDev(program, run);
     // Every subcommand reports usage errors the same way and exits through main().
     for (const c of allCommands(program)) c.exitOverride().showHelpAfterError();
     return program;
@@ -73,6 +82,13 @@ export function buildProgram(): Command {
 
 function allCommands(c: Command): Command[] {
     return c.commands.flatMap((x) => [x, ...allCommands(x)]);
+}
+
+/** The top-level command a (sub)command belongs to (`workspace pull` → `workspace`). */
+function topName(cmd: Command): string {
+    let c: Command = cmd;
+    while (c.parent && c.parent.parent) c = c.parent;
+    return c.name();
 }
 
 function commandPath(cmd: Command): string {
@@ -95,5 +111,6 @@ export async function main(argv: string[]): Promise<number> {
         }
         throw e;
     }
+    if (lastRun.opts) await afterCommand(lastRun.opts, lastRun.name);
     return typeof process.exitCode === 'number' ? process.exitCode : EXIT.ok;
 }

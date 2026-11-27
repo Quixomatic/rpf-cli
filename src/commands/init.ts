@@ -4,12 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { ForgeClient } from '@x-312987/forge-core/client.ts';
-import { checkForgeApi } from '@x-312987/forge-core/compat.ts';
-import { colorModule, contrastSummary, tokensFromColor, type ThemeTokens } from '@x-312987/forge-core/color/theme.ts';
-import { configureWorkspace } from '@x-312987/forge-core/workspace/layout.ts';
-import { pull as enginePull } from '@x-312987/forge-core/workspace/pull.ts';
-import { readProfiles, type Resolved } from '@x-312987/forge-core/profiles/profiles.ts';
+import { ForgeClient } from '@quixomatic/forge-core/client.ts';
+import { checkForgeApi } from '@quixomatic/forge-core/compat.ts';
+import { colorModule, contrastSummary, tokensFromColor, type ThemeTokens } from '@quixomatic/forge-core/color/theme.ts';
+import { configureWorkspace } from '@quixomatic/forge-core/workspace/layout.ts';
+import { pull as enginePull } from '@quixomatic/forge-core/workspace/pull.ts';
+import { readProfiles, type Resolved } from '@quixomatic/forge-core/profiles/profiles.ts';
 import {
     ANSWERS_SCHEMA,
     LAYOUT_OPTIONS,
@@ -25,7 +25,7 @@ import {
     type InitAnswers,
     type MenuEdit,
     type SourceKind,
-} from '@x-312987/forge-core/create/init.ts';
+} from '@quixomatic/forge-core/create/init.ts';
 import { CliError, EXIT, usage } from '../out.ts';
 import { resolveFor, type Ctx } from '../context.ts';
 import { answered } from './auth.ts';

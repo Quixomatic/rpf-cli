@@ -258,7 +258,7 @@ for (const rel of listFiles(SKILLS)) {
 // One source (plan §5.4): the package's skills/ is an exact copy of forge-core's guides, and the MCP's resource
 // listing reads the same files.
 {
-    const { listGuides, readGuide } = await import('@x-312987/forge-core/guides.ts');
+    const { listGuides, readGuide } = await import('@quixomatic/forge-core/guides.ts');
     const guideFiles = listFiles(GUIDES);
     const guides = listGuides(GUIDES);
     ok(

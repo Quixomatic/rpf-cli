@@ -8,8 +8,8 @@ import {
     keyProblem,
     namespaceProblem,
     namespaceRefusal,
-} from '@x-312987/forge-core/create/component-id.ts';
-import { configureWorkspace, formatFile } from '@x-312987/forge-core/workspace/layout.ts';
+} from '@quixomatic/forge-core/create/component-id.ts';
+import { configureWorkspace, formatFile } from '@quixomatic/forge-core/workspace/layout.ts';
 import { usage } from '../out.ts';
 import type { Ctx } from '../context.ts';
 import { answered } from './auth.ts';

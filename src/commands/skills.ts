@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { Command } from 'commander';
-import { guidesDir } from '@x-312987/forge-core/guides.ts';
+import { guidesDir } from '@quixomatic/forge-core/guides.ts';
 import { CliError, EXIT, usage } from '../out.ts';
 import type { Ctx } from '../context.ts';
 import { rel } from '../render.ts';

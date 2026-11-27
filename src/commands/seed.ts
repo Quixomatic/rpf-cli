@@ -3,12 +3,12 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { ForgeClient, ForgeError } from '@x-312987/forge-core/client.ts';
-import { checkForgeApi } from '@x-312987/forge-core/compat.ts';
-import { canonicalJson, sha256 } from '@x-312987/forge-core/workspace/normalize.ts';
-import { configureWorkspace, FORGE_DIR, MANIFEST } from '@x-312987/forge-core/workspace/layout.ts';
-import { instanceKey, readManifest, writeManifest } from '@x-312987/forge-core/workspace/manifest.ts';
-import { push as enginePush } from '@x-312987/forge-core/workspace/push.ts';
+import { ForgeClient, ForgeError } from '@quixomatic/forge-core/client.ts';
+import { checkForgeApi } from '@quixomatic/forge-core/compat.ts';
+import { canonicalJson, sha256 } from '@quixomatic/forge-core/workspace/normalize.ts';
+import { configureWorkspace, FORGE_DIR, MANIFEST } from '@quixomatic/forge-core/workspace/layout.ts';
+import { instanceKey, readManifest, writeManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
+import { push as enginePush } from '@quixomatic/forge-core/workspace/push.ts';
 import {
     compareVersions,
     markSeeded,
@@ -18,8 +18,8 @@ import {
     seedMark,
     trackEmpty,
     type PackInventory,
-} from '@x-312987/forge-core/workspace/seed.ts';
-import { SLUG, defaultUpdateSetName } from '@x-312987/forge-core/create/init.ts';
+} from '@quixomatic/forge-core/workspace/seed.ts';
+import { SLUG, defaultUpdateSetName } from '@quixomatic/forge-core/create/init.ts';
 import { CliError, EXIT, usage } from '../out.ts';
 import { resolveFor, type Ctx } from '../context.ts';
 import { answered } from './auth.ts';

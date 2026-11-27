@@ -42,10 +42,38 @@ console.log(
     `${info.name}@${info.version}: ${files.length} files, ${(info.size / 1024).toFixed(0)} KB packed, ${(info.unpackedSize / 1024).toFixed(0)} KB unpacked`
 );
 const SKILL_FILE = /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$/;
+// The dev host's build (rpf dev): JS chunks, their license notes, the kit's CSS deps and two JSON manifests.
+const DEV_HOST_FILE =
+    /^assets\/dev-host\/(boot\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json)$/;
 for (const f of files) {
-    console.log('  ' + f);
-    if (!ALLOWED.has(f) && !SKILL_FILE.test(f)) fail(`unexpected file in the package: ${f}`);
+    if (!DEV_HOST_FILE.test(f)) console.log('  ' + f);
+    if (!ALLOWED.has(f) && !SKILL_FILE.test(f) && !DEV_HOST_FILE.test(f)) fail(`unexpected file in the package: ${f}`);
 }
+const devHostFiles = files.filter((f) => DEV_HOST_FILE.test(f));
+console.log(`  assets/dev-host: ${devHostFiles.length} files`);
+if (!files.includes('assets/dev-host/boot.js')) fail('missing from the package: assets/dev-host/boot.js');
+// The dev host may contain the host KIT (James, 2026-11-27) and nothing else of the app: no host runtime / portal /
+// studio modules, no server code, no seed, no secrets.
+const DEV_HOST_MARKERS: [RegExp, string][] = [
+    [/GlideRecord|@servicenow\/glide|@servicenow\/sdk/, 'ServiceNow server code'],
+    [
+        /portal-host[\/]src[\/](runtime|portal|portal-host|studio)[\/]|instance-init-core|portal-router/,
+        'the host runtime',
+    ],
+    [/seed-template|seedPortal\(/, 'the demo seed'],
+    [/RP_PASSWORD=\S|james\.freund|dev189813|\.plans\//, 'local settings or internal references'],
+];
+for (const f of devHostFiles.filter((x) => /\.(js|json)$/.test(x))) {
+    const text = readFileSync(join(ROOT, f), 'utf8');
+    for (const [re, what] of DEV_HOST_MARKERS) {
+        const m = text.match(re);
+        if (m) fail(`${f} contains ${what}: "${m[0]}"`);
+    }
+}
+const kitCheck = spawnSync(process.execPath, ['run', join(ROOT, '..', 'dev-host', 'scripts', 'check-kit.ts')], {
+    encoding: 'utf8',
+});
+if (kitCheck.status !== 0) fail('dev-host kit check: ' + (kitCheck.stdout || '').trim());
 const skillFiles = files.filter((f) => SKILL_FILE.test(f));
 for (const want of [
     'skills/react-portal/SKILL.md',
