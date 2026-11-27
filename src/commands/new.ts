@@ -1,8 +1,14 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { COMPONENT_KEY, COMPONENT_NS } from '@x-312987/forge-core/create/init.ts';
+import {
+    defaultNamespaceFor,
+    keyFromName,
+    keyProblem,
+    namespaceProblem,
+    namespaceRefusal,
+} from '@x-312987/forge-core/create/component-id.ts';
 import { configureWorkspace, formatFile } from '@x-312987/forge-core/workspace/layout.ts';
 import { usage } from '../out.ts';
 import type { Ctx } from '../context.ts';
@@ -117,6 +123,28 @@ export function scaffold(uid: string, kind: Kind, name: string, description: str
     return files;
 }
 
+/**
+ * The owning application's scope of a workspace: the one app its forge.workspace.json records across
+ * instances, or '' when it records none (never pushed) or more than one.
+ * @param ws the workspace folder
+ */
+function workspaceScope(ws: string): string {
+    try {
+        const m = JSON.parse(readFileSync(join(ws, 'forge.workspace.json'), 'utf8'));
+        const scopes = new Set<string>();
+        for (const inst of Object.values<any>((m && m.instances) || {}))
+            if (inst && inst.app && inst.app.scope) scopes.add(String(inst.app.scope));
+        return scopes.size === 1 ? [...scopes][0] : '';
+    } catch {
+        return '';
+    }
+}
+
+/**
+ * `rpforge new component [ns/key | key]`. The id follows the instance's shared rules (create/component-id.ts):
+ * the namespace defaults to the workspace app's scope (x_saw_crm), a bare key gets that namespace, React Portal's
+ * restricted namespaces (app, charts, sn, …) are refused, and another app's scope as the namespace warns.
+ */
 export async function newComponent(
     ctx: Ctx,
     ref: string | undefined,
@@ -124,15 +152,51 @@ export async function newComponent(
 ): Promise<void> {
     const ws = currentWorkspace(ctx);
     if (!ws) throw usage('No workspace here: run it inside a workspace (forge.workspace.json), or pass --dir');
+    const scope = workspaceScope(ws);
+    const defaultNs = defaultNamespaceFor(scope);
     let uid = String(ref || '').replace(/^@/, '');
-    if (!uid && ctx.interactive)
-        uid = answered(
-            await p.text({ message: 'Component (<namespace>/<key>)', placeholder: 'acme/order-card' })
-        ).replace(/^@/, '');
+    if (!uid && ctx.interactive) {
+        const name =
+            o.name ||
+            answered(
+                await p.text({
+                    message: 'Name',
+                    placeholder: 'Order card',
+                    validate: (v) => (v ? undefined : 'Required'),
+                })
+            );
+        o.name = name;
+        const ns = answered(
+            await p.text({
+                message: 'Namespace',
+                initialValue: defaultNs,
+                placeholder: defaultNs || 'acme',
+                validate: (v) => namespaceProblem(v || '') || namespaceRefusal(v || '', scope) || undefined,
+            })
+        );
+        const key = answered(
+            await p.text({
+                message: 'Key',
+                initialValue: keyFromName(name),
+                validate: (v) => keyProblem(v || '') || undefined,
+            })
+        );
+        uid = `${ns}/${key}`;
+    }
+    // A bare key takes the default namespace.
+    if (uid && uid.indexOf('/') < 0 && defaultNs) uid = `${defaultNs}/${uid}`;
     const [ns, key, extra] = uid.split('/');
-    if (!ns || !key || extra !== undefined || !COMPONENT_NS.test(ns) || !COMPONENT_KEY.test(key))
-        throw usage(
-            `"${uid}": <namespace>/<key>, lowercase letters, digits and dashes, each starting with a letter (e.g. acme/order-card)`
+    const problem =
+        !ns || !key || extra !== undefined
+            ? `"${uid}": give <namespace>/<key>${defaultNs ? ` (or just <key> for ${defaultNs}/<key>)` : ''}`
+            : namespaceProblem(ns) || keyProblem(key) || namespaceRefusal(ns, scope);
+    if (problem) throw usage(problem);
+    // Another application's scope as the namespace is allowed, with a warning (scopes always hold "_").
+    if (scope && ns !== scope && /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(ns) && !ctx.out.o.json)
+        ctx.out.line(
+            ctx.out.c.yellow(
+                `warning: "${ns}" looks like another application's scope (this workspace is ${scope}); ids there can collide with what that app ships`
+            )
         );
     let kind = o.kind;
     if (!kind && ctx.interactive)
@@ -182,7 +246,10 @@ export function registerNew(program: Command, run: Run): void {
     const group = program.command('new').description('Scaffold local workspace files');
     const comp = group
         .command('component')
-        .argument('[ns/key]', 'the component id, e.g. acme/order-card')
+        .argument(
+            '[ns/key]',
+            "the component id, e.g. x_acme_crm/order-card; a bare key takes the workspace app's scope"
+        )
         .description(
             'Scaffold components/@<ns>/<key>/ (component.json, main.tsx, options.schema.json) in the workspace; rpforge check compiles it, rpforge push creates it'
         )

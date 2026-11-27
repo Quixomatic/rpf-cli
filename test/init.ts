@@ -359,6 +359,23 @@ try {
     ok('new component: an existing folder → exit 2', r.code === 2, r);
     r = await cli(['new', 'component', 'Acme/x', '--json'], ws);
     ok('new component: a bad id → exit 2', r.code === 2, r);
+    // The shared id rules: the workspace app's scope is the default namespace, React Portal's namespaces are refused.
+    const ws2 = join(HOME, 'ws2');
+    mkdirSync(ws2, { recursive: true });
+    writeFileSync(
+        join(ws2, 'forge.workspace.json'),
+        JSON.stringify({ format: 1, instances: { dev1: { app: { id: 'a1', name: 'Acme CRM', scope: 'x_acme_crm' } } } })
+    );
+    r = await cli(['new', 'component', 'order-list', '--json'], ws2);
+    ok(
+        'new component: a bare key takes the app scope as namespace',
+        r.code === 0 && existsSync(join(ws2, 'components', '@x_acme_crm', 'order-list', 'main.tsx')),
+        r
+    );
+    r = await cli(['new', 'component', 'app/order-list', '--json'], ws2);
+    ok('new component: a React Portal namespace in another app → exit 2', r.code === 2, r);
+    r = await cli(['new', 'component', 'acme/order_list', '--json'], ws2);
+    ok('new component: an underscore in the key → exit 2', r.code === 2, r);
     r = await cli(['new', 'component', 'acme/x-y', '--json', '--no-interactive']);
     ok('new component outside a workspace → exit 2', r.code === 2, r);
 } finally {
