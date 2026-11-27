@@ -13,6 +13,7 @@ import { registerSkills } from './commands/skills.ts';
 import { registerSeed } from './commands/seed.ts';
 import { afterCommand, registerUpdate } from './commands/update.ts';
 import { registerDev } from './commands/dev.ts';
+import { registerPreview } from './commands/preview.ts';
 
 /** The command that ran (top-level name and flags), for the update notice after it. */
 const lastRun: { opts: GlobalOptions | null; name: string } = { opts: null, name: '' };
@@ -75,6 +76,7 @@ export function buildProgram(): Command {
     registerMcp(program, run);
     registerUpdate(program, run);
     registerDev(program, run);
+    registerPreview(program, run);
     // Every subcommand reports usage errors the same way and exits through main().
     for (const c of allCommands(program)) c.exitOverride().showHelpAfterError();
     return program;
