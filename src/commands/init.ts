@@ -417,7 +417,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
                     value: x.scope,
                     label: `${x.name} (${x.scope})`,
                     hint: x.reactPortal
-                        ? "React Portal itself: can't become a local workspace"
+                        ? 'React Portal itself (its records belong to React Portal)'
                         : x.current
                           ? 'current'
                           : x.version,
@@ -435,8 +435,8 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
     a.app = app.scope;
     if (app.reactPortal)
         ctx.out.info(
-            k.yellow('warn ') +
-                "React Portal itself owns the portal: it can't be pulled into a workspace (the pull is skipped)"
+            k.yellow('note ') +
+                'React Portal itself owns the portal: its records belong to React Portal (reconcile your edits after upgrades)'
         );
 
     /* ---- 3. update set ---- */
@@ -453,8 +453,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
             label: s.name,
             hint: [s.isDefault ? 'default' : '', s.remembered ? 'yours' : '', s.createdBy].filter(Boolean).join(', '),
         }));
-        if (canCreateSets && !app.reactPortal)
-            options.push({ value: '__new__', label: 'Create a new update set', hint: '' });
+        if (canCreateSets) options.push({ value: '__new__', label: 'Create a new update set', hint: '' });
         if (!options.length)
             throw new CliError(
                 EXIT.failed,
@@ -478,7 +477,6 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
                 'helper_missing',
                 `Creating an update set needs React Portal Global Helpers ${HELPERS_UPDATE_SETS}+ on ${instance} (found ${helpers})`
             );
-        if (app.reactPortal) throw usage("React Portal's own update sets aren't created by init: pick an existing one");
     }
 
     /* ---- 4. name, slug, description ---- */
@@ -961,7 +959,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
     }
 
     /* ---- 11. local folder ---- */
-    const noPull = o.pull === false || !!app.reactPortal;
+    const noPull = o.pull === false;
     let folder = '';
     if (!noPull) {
         const def = a.folder ? { dir: resolve(a.folder), why: '--out' } : defaultFolder(ctx, r, slug);
@@ -1048,8 +1046,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
         if (extras.readme) local.push('write README.md');
         if (extras.git) local.push('git init');
         if (extras.skills) local.push('install the agent skills (.claude/skills)');
-    } else
-        local.push(app.reactPortal ? 'no local folder (React Portal owns the portal)' : 'no local folder (--no-pull)');
+    } else local.push('no local folder (--no-pull)');
     if (human) {
         ctx.out.line('');
         ctx.out.line(k.bold(cliText(plan.summary || `Create ${slug}`)));
