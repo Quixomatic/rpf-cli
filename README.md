@@ -47,7 +47,9 @@ claude mcp add forge -- rpforge mcp --profile dev
 | `seed <pack>` | Puts an app pack onto an instance that doesn't have its portal yet: preflight, one plan, then the empty draft and the push, all in the target update set |
 | `portals`, `components`, `docs`, `api`, `themes` | Read-only lookups on the instance; `themes generate` makes contrast-checked tokens from a brand color locally |
 | `skills install \| update \| list` | The built-in `react-portal` and `react-portal-theme` skills for Claude Code |
-| `mcp` | The Forge MCP server on stdio, with a profile's settings |
+| `dev` | A local preview of the workspace's portal: components compiled on your machine, live instance data through a session rpf holds, saving a file updates the page. A diagnostics dock shows problems, staged server scripts, server calls, record watch and caches |
+| `preview [route]` | Opens a route of the running `rpf dev` server in a browser rpf controls (read-only: rpf refuses its writes), waits until it's idle, and reports problems, console errors and server calls; `--screenshot`, `--a11y`, `--show`, `--attach <cdp url>` |
+| `mcp` | The Forge MCP server on stdio, with a profile's settings. Includes the `dev_*` tools: drive the workspace's `rpf dev` page like a user (open, click, type, press, scroll, evaluate, accessibility tree, console, network, screenshots), in a read-only browser |
 
 `rpforge <command> --help` lists every flag. For agents and CI: `--json` (one JSON document on stdout),
 `--no-interactive`, `--yes`, `--dry-run`, and fixed exit codes (0 ok, 1 refused or failed, 2 usage, 3 sign-in,
