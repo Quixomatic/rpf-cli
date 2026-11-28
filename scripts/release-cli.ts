@@ -68,13 +68,17 @@ const files: string[] = packed.files.map((f: any) => f.path).sort();
 // two JSON manifests.
 const DEV_HOST_FILE =
     /^assets\/dev-host\/(boot\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
+// Forge's build (rpf forge), as check-pack.ts allows it: the server bundle, the client and its notices.
+const FORGE_FILE =
+    /^assets\/forge-app\/(server\.mjs|THIRD_PARTY_NOTICES\.txt|app\/(index\.html|favicon\.svg|assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)))$/;
 const allowed = (f: string) =>
     ['dist/cli.mjs', 'LICENSE', 'README.md', 'CHANGELOG.md', 'package.json'].includes(f) ||
     /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$/.test(f) ||
     /^assets\/react-portal-lockup(-on-dark)?\.svg$/.test(f) ||
-    DEV_HOST_FILE.test(f);
+    DEV_HOST_FILE.test(f) ||
+    FORGE_FILE.test(f);
 ok(
-    `tarball: ${files.length} files, ${(packed.size / 1024).toFixed(0)} KB (only the bundle, the dev host, skills, README art, LICENSE, README, CHANGELOG, package.json)`,
+    `tarball: ${files.length} files, ${(packed.size / 1024).toFixed(0)} KB (only the bundle, the dev host, Forge, skills, README art, LICENSE, README, CHANGELOG, package.json)`,
     files.every(allowed) && !files.some((f) => /^(src|scripts|test|node_modules)\//.test(f)),
     files.filter((f) => !allowed(f)).join('\n')
 );
@@ -134,6 +138,49 @@ ok(
     r.status === 0 && installed.includes('react-portal') && installed.includes('.rpforge-skills.json'),
     r.stdout + r.stderr
 );
+
+// 3b. `rpforge forge` really starts from the installed package (its server bundle, the native PTY, the Agent SDK
+// import), in a temporary home so nothing touches the real one: `/` without the run key answers 401.
+{
+    const { spawn } = await import('node:child_process');
+    const { createServer } = await import('node:net');
+    const port: number = await new Promise((resolve) => {
+        const s = createServer().listen(0, '127.0.0.1', () => {
+            const p = (s.address() as any).port;
+            s.close(() => resolve(p));
+        });
+    });
+    const forgeHome = join(TMP, 'forge-home');
+    const child = spawn('rpforge', ['forge', PROJECT, '--no-open', '--port', String(port)], {
+        env: {
+            ...env,
+            RPFORGE_HOME: forgeHome,
+            RPFORGE_KEY_SOURCE: 'env',
+            RPFORGE_ENCRYPTION_KEY: 'release-check-key-0123456789abcdef',
+        },
+        cwd: PROJECT,
+        shell: WIN,
+        stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let log = '';
+    child.stdout?.on('data', (d) => (log += d));
+    child.stderr?.on('data', (d) => (log += d));
+    let status = 0;
+    for (let i = 0; i < 60 && !status && child.exitCode === null; i++) {
+        await new Promise((res) => setTimeout(res, 500));
+        status = await fetch(`http://127.0.0.1:${port}/`)
+            .then((x) => x.status)
+            .catch(() => 0);
+    }
+    // The shell wrapper on Windows: stop the whole tree.
+    if (WIN && child.pid) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F']);
+    else child.kill();
+    ok(
+        `rpforge forge --no-open --port ${port} starts and answers / with 401 (no run key)`,
+        status === 401,
+        log.slice(-1500)
+    );
+}
 
 // 4. Is the name still free on npm? (read-only)
 r = run('npm', ['view', pkg.name, 'version', 'dist-tags', '--json']);

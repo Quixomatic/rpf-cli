@@ -88,6 +88,39 @@ const FORGE_MARKERS: [RegExp, string][] = [
     if (!pkg.dependencies?.['@anthropic-ai/claude-agent-sdk'])
         fail('@anthropic-ai/claude-agent-sdk must be a runtime dependency of rpf (Forge imports it, never bundles it)');
 }
+// Every bare package the shipped entry points import at runtime must be an rpf dependency: an installed rpf resolves
+// them from its own node_modules, and nothing else is there (an undeclared one crashes `rpf forge` on start). Node
+// built-ins are the exception. This runs under Bun, whose builtinModules also lists `bun`, `bun:*`, `undici` and `ws`
+// (the very mix-up that left `ws` unbundled), so those don't count as built-ins here.
+{
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    const declared = new Set([
+        ...Object.keys(pkg.dependencies || {}),
+        ...Object.keys(pkg.optionalDependencies || {}),
+        ...Object.keys(pkg.peerDependencies || {}),
+    ]);
+    const { builtinModules } = await import('node:module');
+    const nodeBuiltins = new Set(
+        builtinModules.filter((m) => !['ws', 'undici', 'bun'].includes(m) && !m.startsWith('bun:'))
+    );
+    for (const entry of ['dist/cli.mjs', 'assets/forge-app/server.mjs']) {
+        const code = readFileSync(join(ROOT, entry), 'utf8');
+        const specs = new Set<string>();
+        // Static imports and re-exports at the start of a line (bundles emit them there), and dynamic imports.
+        for (const m of code.matchAll(/^(?:import|export)\b[^'"\n;]*?(?:from\s*)?["']([^"'\n]+)["']/gm))
+            specs.add(m[1]!);
+        for (const m of code.matchAll(/\bimport\(\s*["']([^"'\n]+)["']\s*\)/g)) specs.add(m[1]!);
+        for (const spec of specs) {
+            if (spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('node:')) continue;
+            const name = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]!;
+            if (nodeBuiltins.has(name)) continue;
+            if (!declared.has(name))
+                fail(
+                    `${entry} imports "${spec}" at runtime, but ${name} is not a dependency of rpf (bundle it or add it)`
+                );
+        }
+    }
+}
 for (const f of forgeFiles.filter((x) => /\.(mjs|js|html|css)$/.test(x))) {
     const text = readFileSync(join(ROOT, f), 'utf8');
     for (const [re, what] of FORGE_MARKERS) {
