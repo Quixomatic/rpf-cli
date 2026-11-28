@@ -3,7 +3,7 @@
  * future-dated, failed fetch), the silence rules, installer detection, and that `rpf mcp` / --json never get the
  * notice. Runs on Bun (`bun run test/update.ts`).
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -18,7 +18,13 @@ import {
     silenceReason,
     writeCache,
     CHECK_INTERVAL_MS,
+    installRoot,
+    listRunning,
+    runningWarning,
+    sweepLeftovers,
 } from '../../forge-core/src/update/update-check.ts';
+import { makeUpdate } from '../src/commands/update.ts';
+import { relaunchCommand } from '../src/commands/forge.ts';
 
 let failures = 0;
 /** One assertion line. */
@@ -145,6 +151,120 @@ ok(
     json.out.slice(0, 200)
 );
 rmSync(home2, { recursive: true, force: true });
+
+/* ---------------- Forge's updater API (makeUpdate): the shared cache, failures ---------------- */
+{
+    const home3 = mkdtempSync(join(tmpdir(), 'rpf-update-forge-'));
+    const before = process.env.RPFORGE_HOME;
+    process.env.RPFORGE_HOME = home3;
+    let asked = 0;
+    let answer: string | null = '99.1.0';
+    const fakeFetch = (async () => {
+        asked++;
+        if (!answer) throw new Error('offline');
+        return { ok: true, json: async () => ({ version: answer }) };
+    }) as unknown as typeof fetch;
+    const api = makeUpdate(fakeFetch);
+    writeCache(home3, { checkedAt: Date.now() - 60_000, latest: '99.0.0' });
+    const s1 = await api.check({ maxAgeMs: 4 * 3600_000 });
+    ok('forge scheduled check: a fresh cache answers, no registry call', asked === 0 && s1.latest === '99.0.0');
+    writeCache(home3, { checkedAt: Date.now() - 5 * 3600_000, latest: '99.0.0' });
+    const s2 = await api.check({ maxAgeMs: 4 * 3600_000 });
+    ok('forge scheduled check: an older cache asks the registry once', asked === 1 && s2.latest === '99.1.0');
+    ok('forge check: the answer is cached for the CLI notice', readCache(home3)?.latest === '99.1.0');
+    await api.check();
+    ok('forge manual check: always asks', asked === 2);
+    answer = null;
+    let threw = '';
+    try {
+        await api.check();
+    } catch (e) {
+        threw = (e as Error).message;
+    }
+    ok('forge check failure: throws why', /npm registry/.test(threw), threw);
+    const c = readCache(home3);
+    ok(
+        'forge check failure: cached (no retry storm), keeping the last known version',
+        !!c && c.latest === '99.1.0' && Date.now() - c.checkedAt < 5000,
+        c
+    );
+    ok('forge api: no relaunch until rpf forge sets one', api.relaunch === undefined);
+    if (before === undefined) delete process.env.RPFORGE_HOME;
+    else process.env.RPFORGE_HOME = before;
+    rmSync(home3, { recursive: true, force: true });
+}
+
+/* ---------------- rpf forge's restart command ---------------- */
+{
+    const r = relaunchCommand(
+        '/node',
+        ['--enable-source-maps'],
+        ['/node', '/g/rpf/dist/cli.mjs', 'forge', '--port', '5', '--new-key']
+    );
+    ok(
+        'relaunch: same runtime and args, --no-open added, --new-key dropped',
+        r.cmd === '/node' && r.args.join(' ') === '--enable-source-maps /g/rpf/dist/cli.mjs forge --port 5 --no-open',
+        r
+    );
+    const r2 = relaunchCommand('/node', [], ['/node', 'cli.mjs', 'forge', '--no-open']);
+    ok('relaunch: --no-open not doubled', r2.args.filter((a) => a === '--no-open').length === 1, r2);
+}
+
+/* ---------------- Updating while rpf runs: leftovers and running processes ---------------- */
+{
+    const base = mkdtempSync(join(tmpdir(), 'rpf-update-install-'));
+    const scope = join(base, 'node_modules', '@quixomatic');
+    const root = join(scope, 'rpf');
+    mkdirSync(join(root, 'dist'), { recursive: true });
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@quixomatic/rpf' }));
+    writeFileSync(join(root, 'dist', 'cli.mjs'), '');
+    ok('installRoot: found from the entry script', installRoot(join(root, 'dist', 'cli.mjs')) === root);
+    const src = mkdtempSync(join(tmpdir(), 'rpf-update-src-'));
+    mkdirSync(join(src, 'src'), { recursive: true });
+    writeFileSync(join(src, 'package.json'), JSON.stringify({ name: '@quixomatic/rpf' }));
+    ok('installRoot: a source checkout is not an install', installRoot(join(src, 'src', 'cli.ts')) === '');
+    mkdirSync(join(scope, '.rpf-Ab12Cd34', 'node_modules'), { recursive: true });
+    writeFileSync(join(scope, '.rpf-Ab12Cd34', 'node_modules', 'x.exe'), 'x');
+    mkdirSync(join(scope, 'other-pkg'), { recursive: true });
+    const swept = sweepLeftovers(root);
+    ok(
+        'sweep: npm leftover removed, the package and neighbors kept',
+        swept.removed.length === 1 &&
+            !existsSync(join(scope, '.rpf-Ab12Cd34')) &&
+            existsSync(join(root, 'package.json')) &&
+            existsSync(join(scope, 'other-pkg')),
+        swept
+    );
+    ok('sweep: nothing for a source checkout', sweepLeftovers('').removed.length === 0);
+
+    const home4 = mkdtempSync(join(tmpdir(), 'rpf-update-running-'));
+    mkdirSync(join(home4, 'running'), { recursive: true });
+    /** Writes a running-process record. */
+    const rec = (pid: number, command: string, r: string) =>
+        writeFileSync(join(home4, 'running', `${pid}.json`), JSON.stringify({ pid, command, root: r, startedAt: '' }));
+    rec(111, 'dev', root);
+    rec(222, 'forge', root);
+    rec(333, 'mcp', '/elsewhere');
+    rec(444, 'dev', root);
+    const live = new Set([111, 222, 333]);
+    const running = listRunning(home4, root, (pid) => live.has(pid));
+    ok(
+        'running: live processes from this install only',
+        running
+            .map((r) => r.pid)
+            .sort()
+            .join() === '111,222',
+        running
+    );
+    ok('running: a dead record is deleted', !existsSync(join(home4, 'running', '444.json')));
+    const w = runningWarning(running, 'win32');
+    ok('warning (Windows): names them and the leftover risk', /rpf dev \(pid 111\)/.test(w) && /\.rpf-\*/.test(w), w);
+    ok('warning (POSIX): restart note', /restart/.test(runningWarning(running, 'linux')));
+    ok('warning: none when nothing runs', runningWarning([], 'win32') === '');
+    rmSync(base, { recursive: true, force: true });
+    rmSync(src, { recursive: true, force: true });
+    rmSync(home4, { recursive: true, force: true });
+}
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

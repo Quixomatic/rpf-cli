@@ -3,6 +3,23 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
+## Unreleased
+
+### Added
+
+- **`rpf forge`: the in-app updater.** The sidebar footer's update button checks 15 s after start and then every
+  4 hours (scheduled checks reuse rpf's update cache when it is under 4 hours old, so the CLI notice and Forge share one
+  registry call; Check for updates always asks). It spins while checking, offers an available update (click installs it
+  with `rpf update`'s command and streams the output), then asks before restarting Forge into the new version on the
+  same port and run key, so open tabs reconnect and reload. Failures come back as toasts and "Click to retry"
+  tooltips. `RPF_NO_UPDATE_CHECK`, `NO_UPDATE_NOTIFIER` and `defaults.updateCheck: false` turn it off (the button
+  says why), also while Forge runs.
+- **Updating while rpf runs:** before installing, Forge stops its preview servers, esbuild's service, the projects'
+  `rpf mcp` children and idle Claude sessions, which on Windows keep files open and make npm leave its old copy behind
+  (`.rpf-*`). Such leftovers are removed after an install and when `rpf forge` starts, once no other rpf from the
+  install is running. `rpf update` warns when an `rpf forge`, `rpf dev` or `rpf mcp` from the same install is still
+  running (they are recorded in `~/.rpforge/running/` while they run).
+
 ## 0.3.2 (2026-11-28)
 
 Needs React Portal 1.73.0+ on the instance for component workspaces (1.73.1 for the better docs ranking) (Forge feature `component-workspaces`).

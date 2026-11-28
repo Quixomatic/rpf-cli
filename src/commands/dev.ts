@@ -9,6 +9,7 @@ import { findWorkspace } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { startDevServer } from '@quixomatic/forge-core/dev/server.ts';
 import { CliError, EXIT, usage } from '../out.ts';
 import { resolveFor, runState, type Ctx } from '../context.ts';
+import { markRunningHere } from './update.ts';
 
 /**
  * `rpf dev`: a local preview of the workspace's portal (.plans/rpf-dev-and-forge.md). The clean-room dev host runs
@@ -75,6 +76,8 @@ async function dev(ctx: Ctx, o: { port?: string; open?: boolean; newKey?: boolea
     }
     if (o.open) openBrowser(server.enterUrl);
     runState.keepRunning = true;
+    // Recorded while it runs, so `rpf update` can warn that it holds this install's files.
+    markRunningHere('dev');
     const stop = async () => {
         log('stopping');
         await server.close();

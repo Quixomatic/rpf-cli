@@ -7,7 +7,13 @@ import {
     detectInstaller,
     fetchLatest,
     installCommand,
+    installRoot,
     isNewer,
+    listRunning,
+    markRunning,
+    runningWarning,
+    sweepLeftovers,
+    isStale,
     noticeText,
     readCache,
     refreshCache,
@@ -15,6 +21,7 @@ import {
     writeCache,
     type Installer,
 } from '@quixomatic/forge-core/update/update-check.ts';
+import { stopEsbuild } from '@quixomatic/forge-core/dev/compile.ts';
 import { CliError, EXIT } from '../out.ts';
 import type { Ctx, GlobalOptions } from '../context.ts';
 import { VERSION } from '../version.ts';
@@ -39,6 +46,26 @@ function entryPath(): string {
 /** How this rpf was installed. */
 export function currentInstaller(): Installer {
     return detectInstaller(entryPath(), process.env.npm_config_user_agent);
+}
+
+/**
+ * Records this long-running command (forge, dev, mcp) in the rpf home until it exits, so an update can say what still
+ * holds the install's files.
+ * @param command the command name
+ */
+export function markRunningHere(command: string): void {
+    markRunning(rpforgeHome(), command, installRoot(process.argv[1] || ''));
+}
+
+/**
+ * Removes npm's leftover old copies (`.rpf-*`) next to this install, unless another rpf from it is still running: an
+ * old `rpf dev` or `rpf forge` may still be reading files from its moved-aside copy (assets are read on demand).
+ * @returns what was removed and kept (both empty when skipped or not an installed copy)
+ */
+export function sweepIfIdle(): { removed: string[]; kept: string[]; skipped: boolean } {
+    const root = installRoot(process.argv[1] || '');
+    if (!root || listRunning(rpforgeHome(), root).length) return { removed: [], kept: [], skipped: !!root };
+    return { ...sweepLeftovers(root), skipped: false };
 }
 
 /** The config's updateCheck switch (a broken config file must not break the notice path). */
@@ -110,15 +137,38 @@ export function makeUpdate(fetchImpl: typeof fetch = fetch) {
     };
     return {
         state,
-        check: async () => {
+        /**
+         * Asks the registry, or with `maxAgeMs` answers from a cache younger than that (Forge's scheduled checks), so
+         * the CLI's notice and Forge share one registry call. A failed attempt is cached like the notice path does
+         * (keeping the last known version) and then thrown, so Forge can show why.
+         * @param o.maxAgeMs reuse a cache answer at most this old
+         */
+        check: async (o: { maxAgeMs?: number } = {}) => {
+            const cached = readCache(home);
+            if (o.maxAgeMs && !isStale(cached, Date.now(), o.maxAgeMs)) return state();
             const latest = await fetchLatest(fetchImpl as any, 8000);
             try {
-                writeCache(home, { checkedAt: Date.now(), latest });
+                writeCache(home, { checkedAt: Date.now(), latest: latest ?? cached?.latest ?? null });
             } catch {
                 // The cache is a convenience only.
             }
+            if (!latest) throw new Error("Couldn't reach the npm registry to check for updates.");
             return state();
         },
+        /**
+         * Before installing from Forge: stops this process's esbuild service (Windows can't replace a running
+         * esbuild.exe) and names the other rpf processes still running from this install.
+         * @returns lines for the install log
+         */
+        prepare: async (): Promise<string[]> => {
+            await stopEsbuild();
+            const warning = runningWarning(listRunning(home, installRoot(process.argv[1] || '')), process.platform);
+            return warning ? [warning] : [];
+        },
+        /** After an install, and when Forge starts: removes npm's leftover `.rpf-*` folders (see sweepIfIdle). */
+        cleanup: () => sweepIfIdle(),
+        /** Set by `rpf forge` once its server runs (forge.ts): stops it and starts the installed version. */
+        relaunch: undefined as undefined | (() => Promise<void>),
         /** Runs the detected installer's command (fixed strings, never user input), streaming its output. */
         run: (onLine: (line: string) => void) =>
             new Promise<{ code: number }>((done) => {
@@ -179,12 +229,18 @@ async function update(ctx: Ctx, o: { check?: boolean }): Promise<void> {
         ctx.out.line(`Couldn't tell how rpf was installed. Update with: ${cmd.text}`);
         return;
     }
+    const warning = runningWarning(listRunning(rpforgeHome(), installRoot(process.argv[1] || '')), process.platform);
+    if (warning) ctx.out.info(ctx.out.c.yellow(`Warning: ${warning}`));
     ctx.out.info(`Running: ${cmd.text}`);
     // shell: true so Windows finds npm.cmd / pnpm.cmd; the arguments are fixed strings, never user input.
     const r = spawnSync(cmd.cmd, cmd.args, { stdio: ctx.opts.json ? 'ignore' : 'inherit', shell: true });
     if (r.status !== 0)
         throw new CliError(EXIT.failed, 'update_failed', `The install command failed (exit ${r.status}): ${cmd.text}`);
     ctx.out.line(`Updated to rpf ${latest}.`);
+    // npm's old copy (.rpf-*) stays when a running rpf held its files; whatever is free now goes.
+    const swept = sweepIfIdle();
+    if (swept.kept.length)
+        ctx.out.info(`Left ${swept.kept.length} old copy folder(s) still in use; the next rpf update removes them.`);
 }
 
 export function registerUpdate(program: Command, run: Run): void {
