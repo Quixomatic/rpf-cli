@@ -7,6 +7,11 @@ import { CredentialStore, rpforgeHome } from '@quixomatic/forge-core/profiles/st
 import { findWorkspace } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { readManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
 import { readGuide } from '@quixomatic/forge-core/guides.ts';
+import { readProfiles, resolveConfig } from '@quixomatic/forge-core/profiles/profiles.ts';
+import { configProblem } from '@quixomatic/forge-core/config.ts';
+import { ForgeClient } from '@quixomatic/forge-core/client.ts';
+import { startDevServer } from '@quixomatic/forge-core/dev/server.ts';
+import { assetsDir as devHostAssets } from './dev.ts';
 import { CliError, EXIT } from '../out.ts';
 import { runState, type Ctx } from '../context.ts';
 import { VERSION } from '../version.ts';
@@ -74,8 +79,38 @@ export function makeForgeCore() {
             return {
                 portal: first?.portal?.slug,
                 scope: first?.app?.scope,
+                appName: first?.app?.name,
+                updateSet: first?.updateSet?.name,
+                instance: first?.url,
                 instances: states.map((s) => s.url),
             };
+        },
+        profileFor: (dir: string) => {
+            try {
+                return (
+                    resolveConfig({ dir, profiles: readProfiles() }, { clientVersion: `rpforge/${VERSION}` }).profile ||
+                    ''
+                );
+            } catch {
+                return '';
+            }
+        },
+        startDevServer: async (dir: string, log: (line: string) => void, extra?: { frameAncestors?: string[] }) => {
+            const r = resolveConfig({ dir, profiles: readProfiles() }, { clientVersion: `rpforge/${VERSION}` });
+            const problem = configProblem(r.config);
+            if (problem) {
+                const e: any = new Error(problem);
+                e.code = 'no_profile';
+                throw e;
+            }
+            return startDevServer({
+                dir,
+                config: r.config,
+                client: new ForgeClient(r.config),
+                assetsDir: devHostAssets(),
+                log,
+                frameAncestors: extra?.frameAncestors,
+            });
         },
         mcpCommand: () =>
             fromSource
