@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import type { Command } from 'commander';
 import { rpforgeHome } from '@quixomatic/forge-core/profiles/store.ts';
@@ -78,6 +78,73 @@ export async function afterCommand(opts: GlobalOptions, command: string): Promis
     } catch {
         // The update check must never affect a command's outcome.
     }
+}
+
+/**
+ * Settings › About and updates in Forge: the same cache, registry check and install command as `rpf update`.
+ * @param fetchImpl fetch (injected for tests)
+ * @returns the injected update API (forge-app/src/server/core.ts UpdateApi)
+ */
+export function makeUpdate(fetchImpl: typeof fetch = fetch) {
+    const home = rpforgeHome();
+    /** Why checks are off ('' when on); the terminal-only reasons (tty, json) don't apply to a button press. */
+    const disabled = () => {
+        const on = (v: string | undefined) => !!v && v !== '0' && v.toLowerCase() !== 'false';
+        if (on(process.env.RPF_NO_UPDATE_CHECK) || on(process.env.NO_UPDATE_NOTIFIER))
+            return 'RPF_NO_UPDATE_CHECK is set';
+        if (configEnabled() === false) return 'updateCheck is off in the rpf config';
+        return '';
+    };
+    const state = () => {
+        const c = readCache(home);
+        const installer = currentInstaller();
+        return {
+            current: VERSION,
+            latest: c?.latest ?? null,
+            checkedAt: c?.checkedAt ? new Date(c.checkedAt).toISOString() : '',
+            newer: !!c && isNewer(VERSION, c.latest),
+            installer,
+            command: installer === 'unknown' ? '' : installCommand(installer).text,
+            disabled: disabled(),
+        };
+    };
+    return {
+        state,
+        check: async () => {
+            const latest = await fetchLatest(fetchImpl as any, 8000);
+            try {
+                writeCache(home, { checkedAt: Date.now(), latest });
+            } catch {
+                // The cache is a convenience only.
+            }
+            return state();
+        },
+        /** Runs the detected installer's command (fixed strings, never user input), streaming its output. */
+        run: (onLine: (line: string) => void) =>
+            new Promise<{ code: number }>((done) => {
+                const installer = currentInstaller();
+                if (installer === 'unknown') {
+                    onLine("Couldn't tell how rpf was installed, so Forge can't update it. Update it in a terminal.");
+                    return done({ code: 1 });
+                }
+                const cmd = installCommand(installer);
+                onLine(`$ ${cmd.text}`);
+                // shell: true so Windows finds npm.cmd / pnpm.cmd.
+                const child = spawn(cmd.cmd, cmd.args, { shell: true, windowsHide: true });
+                const pipe = (b: Buffer) =>
+                    String(b)
+                        .split(/\r?\n/)
+                        .filter(Boolean)
+                        .forEach((l) => onLine(l));
+                child.stdout.on('data', pipe);
+                child.stderr.on('data', pipe);
+                child.on('error', (e) => {
+                    onLine(String(e.message || e));
+                    done({ code: 1 });
+                });
+                child.on('close', (code) => done({ code: code ?? 1 }));
+            }),
+    };
 }
 
 /** `rpf update [--check]`. */

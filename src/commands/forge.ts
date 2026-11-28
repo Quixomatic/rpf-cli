@@ -23,6 +23,7 @@ import { CliError, EXIT } from '../out.ts';
 import { runState, type Ctx } from '../context.ts';
 import { VERSION } from '../version.ts';
 import { makeProfiles } from './forge-profiles.ts';
+import { makeUpdate } from './update.ts';
 
 /**
  * `rpf forge [dir]`: the local agent workspace (.plans/rpf-forge-design.md). Starts one server on 127.0.0.1 that
@@ -96,6 +97,8 @@ export function makeForgeCore() {
         findBrowser: () => findBrowser(),
         // Settings › Instances: the same profiles, store and sign-in as `rpf auth` (design §3.3).
         profiles: makeProfiles(),
+        // About and updates: the CLI's update cache, registry check and installer command.
+        update: makeUpdate(),
         // The workspace engine for Forge's buttons (status, check, the push dialog, resolve): the same functions and
         // result objects as `rpf status / check / push / resolve --json`, with the profile the workspace resolves to.
         workspace: {
@@ -222,7 +225,7 @@ async function forge(ctx: Ctx, dir: string | undefined, o: { port?: string; open
     if (ctx.opts.json) process.stdout.write(JSON.stringify({ url: server.url, enterUrl: server.enterUrl }) + '\n');
     else {
         ctx.out.info('');
-        ctx.out.info(`  rpf forge (preview): ${server.enterUrl}`);
+        ctx.out.info(`  rpf forge: ${server.enterUrl}`);
         ctx.out.info('  This link opens Forge on this machine only. Ctrl+C to stop.');
     }
     if (o.open !== false) openBrowser(server.enterUrl);
@@ -238,7 +241,7 @@ async function forge(ctx: Ctx, dir: string | undefined, o: { port?: string; open
 export function registerForge(program: Command, run: Run): void {
     const cmd = program
         .command('forge [dir]')
-        .description('Open Forge, the local agent workspace for React Portal projects, in your browser (preview)')
+        .description('Open Forge, the local agent workspace for React Portal projects, in your browser')
         .option('--port <n>', 'listen on this port (default: the last one used, else a free one)')
         .option('--no-open', 'print the link instead of opening the browser')
         .option('--new-key', 'rotate the local run key (browsers that entered before must use the new link)');
