@@ -14,6 +14,7 @@
     "files": [
         "dist",
         "skills",
+        "examples",
         "assets",
         "LICENSE",
         "README.md",
@@ -33,8 +34,8 @@
         "build": "bun run scripts/build.ts",
         "dev": "bun run src/cli.ts",
         "typecheck": "bunx tsc --noEmit",
-        "test": "bun run test/update.ts && bun run test/cli.ts && bun run test/init.ts && bun run test/skills.ts && bun run test/seed.ts",
-        "test:dist": "bun run build && bun run test/cli.ts --dist && bun run test/init.ts --dist && bun run test/skills.ts --dist && bun run test/seed.ts --dist",
+        "test": "bun run test/update.ts && bun run test/cli.ts && bun run test/init.ts && bun run test/skills.ts && bun run test/seed.ts && bun run test/knowledge.ts",
+        "test:dist": "bun run build && bun run test/cli.ts --dist && bun run test/init.ts --dist && bun run test/skills.ts --dist && bun run test/seed.ts --dist && bun run test/knowledge.ts --dist",
         "test:mcp": "bun run test/mcp.ts",
         "test:workspace": "bun run test/workspace.ts",
         "test:live": "bun run test/workspace.ts --live",
@@ -43,6 +44,7 @@
         "test:update": "bun run test/update.ts",
         "test:skills": "bun run test/skills.ts",
         "test:seed": "bun run test/seed.ts",
+        "test:knowledge": "bun run test/knowledge.ts",
         "release:cli": "bun run scripts/release-cli.ts"
     },
     "dependencies": {

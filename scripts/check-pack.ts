@@ -1,6 +1,6 @@
 /**
  * What `npm publish` would ship, checked (nothing is published): `npm pack --dry-run --json` must list only the
- * bundle, the built-in skills (skills/<name>/*.md), the README's two lockup SVGs, the license, the README and package.json; the bundle must contain
+ * bundle, the built-in skills (skills/<name>/*.md), the examples (examples/), the README's two lockup SVGs, the license, the README and package.json; the bundle must contain
  * no React Portal app code (the host, the server modules, Fluent, the seed) and no local settings or secrets; and
  * neither the bundle nor the skills may name internal instances, apps, people or plans.
  *
@@ -43,6 +43,8 @@ console.log(
     `${info.name}@${info.version}: ${files.length} files, ${(info.size / 1024).toFixed(0)} KB packed, ${(info.unpackedSize / 1024).toFixed(0)} KB unpacked`
 );
 const SKILL_FILE = /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$/;
+// The examples library (packages/rpforge/examples): index.json and one folder per example, text files only.
+const EXAMPLE_FILE = /^examples\/(index\.json|[a-z0-9-]+\/[A-Za-z0-9@_./-]+\.(md|tsx|ts|js|mjs|json|css))$/;
 // The dev host's build (rpf dev): JS chunks, their license notes, the kit's CSS deps and two JSON manifests.
 const DEV_HOST_FILE =
     /^assets\/dev-host\/((boot|stage)\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
@@ -50,8 +52,14 @@ const DEV_HOST_FILE =
 const FORGE_FILE =
     /^assets\/forge-app\/(server\.mjs|THIRD_PARTY_NOTICES\.txt|app\/(index\.html|favicon\.svg|assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)))$/;
 for (const f of files) {
-    if (!DEV_HOST_FILE.test(f) && !FORGE_FILE.test(f)) console.log('  ' + f);
-    if (!ALLOWED.has(f) && !SKILL_FILE.test(f) && !DEV_HOST_FILE.test(f) && !FORGE_FILE.test(f))
+    if (!DEV_HOST_FILE.test(f) && !FORGE_FILE.test(f) && !EXAMPLE_FILE.test(f)) console.log('  ' + f);
+    if (
+        !ALLOWED.has(f) &&
+        !SKILL_FILE.test(f) &&
+        !EXAMPLE_FILE.test(f) &&
+        !DEV_HOST_FILE.test(f) &&
+        !FORGE_FILE.test(f)
+    )
         fail(`unexpected file in the package: ${f}`);
 }
 const forgeFiles = files.filter((f) => FORGE_FILE.test(f));
@@ -214,6 +222,26 @@ for (const s of sources)
     if (!/^(src\/|\.\.\/forge-core\/src\/|\.\.\/forge-mcp\/src\/|package\.json$)/.test(s))
         fail(`unexpected source in the bundle: ${s}`);
 console.log(`skills: ${skillFiles.length} files`);
+// The examples are public text and original code: the skills' markers, React Portal's own component sources never
+// (only references: ids in portal.mjs and import specifiers), and the size cap (.plans §4c.2: 150 KB unpacked).
+{
+    const exampleFiles = files.filter((f) => EXAMPLE_FILE.test(f));
+    if (!files.includes('examples/index.json')) fail('missing from the package: examples/index.json');
+    let bytes = 0;
+    for (const f of exampleFiles) {
+        const text = readFileSync(join(ROOT, f), 'utf8');
+        bytes += Buffer.byteLength(text);
+        for (const [re, what] of SKILL_MARKERS) {
+            const m = text.match(re);
+            if (m) fail(`${f} contains ${what}: "${m[0]}"`);
+        }
+        // An example component under React Portal's own namespaces would be a copy of app code.
+        if (/^examples\/[a-z0-9-]+\/components\/@(app|charts|sn)\//.test(f))
+            fail(`${f}: examples may not ship app/* sources`);
+    }
+    if (bytes > 150 * 1024) fail(`examples are ${(bytes / 1024).toFixed(0)} KB (cap 150 KB)`);
+    console.log(`examples: ${exampleFiles.length} files, ${(bytes / 1024).toFixed(1)} KB`);
+}
 console.log(
     `bundled sources: ${sources.length} (${sources.filter((s) => s.startsWith('../forge-core')).length} forge-core, ${sources.filter((s) => s.startsWith('../forge-mcp')).length} forge-mcp, ${sources.filter((s) => s.startsWith('src/')).length} rpforge)`
 );

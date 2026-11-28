@@ -7,6 +7,7 @@ import { CredentialStore, rpforgeHome } from '@quixomatic/forge-core/profiles/st
 import { findWorkspace } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { readManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
 import { readGuide } from '@quixomatic/forge-core/guides.ts';
+import { orient, renderOrientation } from '@quixomatic/forge-core/orient.ts';
 import { readProfiles, resolveConfig } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { configProblem } from '@quixomatic/forge-core/config.ts';
 import { ForgeClient } from '@quixomatic/forge-core/client.ts';
@@ -178,6 +179,8 @@ export function makeForgeCore() {
                 ? { command: process.execPath, args: ['run', resolve(here, '..', 'cli.ts'), 'mcp'] }
                 : { command: process.execPath, args: [resolve(here, 'cli.mjs'), 'mcp'] },
         agentGuide: () => readGuide('react-portal/SKILL.md') || '',
+        // The system prompt's layer 2: the same orientation as `rpf orient` / the MCP's `orientation`.
+        orientation: (dir: string) => forgeOrientation(dir),
         skillsDir: () => {
             // The same folder `rpf skills` installs from; a broken install just means no rpf skills in the `$` menu.
             try {
@@ -187,6 +190,32 @@ export function makeForgeCore() {
             }
         },
     };
+}
+
+/** Orientations per project folder, reused for a few minutes (each BYOK run asks; the instance rarely changes). */
+const orientations = new Map<string, { at: number; text: Promise<string> }>();
+const ORIENTATION_MS = 5 * 60 * 1000;
+
+/**
+ * The orientation text for a project folder (surface 'forge': no volatile facts, so the prompt prefix stays
+ * cacheable). Without a matching profile it is built offline (the instance block says so).
+ * @param dir the project folder
+ * @returns the Markdown ('' when it can't be built at all)
+ */
+function forgeOrientation(dir: string): Promise<string> {
+    const hit = orientations.get(dir);
+    if (hit && Date.now() - hit.at < ORIENTATION_MS) return hit.text;
+    const text = (async () => {
+        let client: ForgeClient | null = null;
+        try {
+            client = workspaceClient(dir);
+        } catch {
+            client = null;
+        }
+        return renderOrientation(await orient({ rpfVersion: VERSION, dir, client, surface: 'forge' }));
+    })().catch(() => '');
+    orientations.set(dir, { at: Date.now(), text });
+    return text;
 }
 
 /**

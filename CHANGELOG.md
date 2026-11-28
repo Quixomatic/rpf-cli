@@ -7,6 +7,27 @@ level (`rpf doctor`), not the version number.
 
 ### Added
 
+- **Orientation: `rpf orient` and the MCP `orientation` tool.** One document an agent reads before working: the hard
+  rules, the workspace (kind, portal, app, update set, pages, local components), the instance (React Portal version,
+  Forge API level, features, capabilities), the component anatomy card (files, `component.json` fields with the
+  `serverMode` file vs `server_mode` record spelling, `server.js`, `useServer` and its pending state, imports, the
+  stage), the examples index, a catalog summary (instance counts, key React Portal pieces per area, the host kit) and
+  a reading list. `--topic <id>` expands one block. Works offline; the instance catalog is cached in
+  `.forge/orientation.json`. The built-in skill's step 0 runs it, and Forge puts the same text in its system prompt.
+- **Per-kind component templates, one set for every path** (`rpf new component`, `rpf init --component --new`,
+  Forge's wizard and the MCP's new `scaffold_component`). A widget now starts with `main.tsx` (`useServer` with a
+  pending state), `server.js`, `options.schema.json`, `styles.css` and `placeable` + `serverMode: "on-demand"`;
+  layouts render `<Region>` and `<SidePanelRegion>` with CSS-only options; blocks use `useBlock()`.
+  `rpf new component --from <example>` (MCP `scaffold_component { from }`) starts from an example.
+- **The examples library** (`rpf examples`, `rpf examples show <id> [file]`, `rpf examples copy <id>`, MCP
+  `examples`): ten small, complete, original setups in the exact workspace formats. rpf's tests compile each one and
+  check every import, placed component id, option key and enum value against the API manifest.
+- `orientation`, `examples` and `scaffold_component` keep working while the instance is unreachable or Forge is off.
+- **`rpf forge`:** the agent's system prompt carries the orientation as its second layer (instead of the short
+  guide), on both the Claude subscription and BYOK paths, so the component anatomy reaches the agent without a
+  lookup. `scaffold_component` and `dev_stage` load up front; scaffolded files go into the edit ledger (undo, diffs)
+  without an approval, like `write_file`. New rules: new components start from `scaffold_component`, and component
+  workspaces are previewed on the stage (`dev_stage`, then `dev_open` route `stage`) before the summary.
 - **`rpf forge`: the in-app updater.** The sidebar footer's update button checks 15 s after start and then every
   4 hours (scheduled checks reuse rpf's update cache when it is under 4 hours old, so the CLI notice and Forge share one
   registry call; Check for updates always asks). It spins while checking, offers an available update (click installs it

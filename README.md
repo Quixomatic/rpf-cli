@@ -44,13 +44,15 @@ claude mcp add forge -- rpforge mcp --profile dev
 | `doctor` | The instance, versions, kill switch, capabilities, local tools |
 | `init` | A new draft portal in an application and update set you pick, pulled into a workspace |
 | `pull`, `status`, `diff`, `resolve`, `check`, `push`, `rename` | The workspace loop: one portal as files (`portal.mjs`, `components/`, `themes/`, `assets/`), three-way status, two-step pushes with plan hashes |
-| `new component <ns>/<key>` | Scaffolds a component folder |
+| `new component <ns>/<key>` | Scaffolds a component folder with every file its kind needs (a widget: `main.tsx` with `useServer`, `server.js`, `options.schema.json`, `styles.css`, `serverMode: "on-demand"`); `--from <example>` starts from an example |
+| `orient` | What an agent should know before working: the hard rules, the workspace, the instance (version, features), the component anatomy card, the examples, a catalog summary and a reading list; `--topic <id>` expands one block |
+| `examples`, `examples show <id> [file]`, `examples copy <id>` | Small, complete, original React Portal setups in the exact workspace formats (widget with a server script, options, primitive + utility, header slots, a bespoke layout, list and record pages, a side panel, a theme, a component workspace) |
 | `seed <pack>` | Puts an app pack onto an instance that doesn't have its portal yet: preflight, one plan, then the empty draft and the push, all in the target update set |
 | `portals`, `components`, `docs`, `api`, `themes` | Read-only lookups on the instance; `themes generate` makes contrast-checked tokens from a brand color locally |
 | `skills install \| update \| list` | The built-in `react-portal` and `react-portal-theme` skills for Claude Code |
 | `dev` | A local preview of the workspace's portal: components compiled on your machine, live instance data through a session rpf holds, saving a file updates the page. A diagnostics dock shows problems, staged server scripts, server calls, record watch and caches |
 | `preview [route]` | Opens a route of the running `rpf dev` server in a browser rpf controls (read-only: rpf refuses its writes), waits until it's idle, and reports problems, console errors and server calls; `--screenshot`, `--a11y`, `--show`, `--attach <cdp url>` |
-| `mcp` | The Forge MCP server on stdio, with a profile's settings. Includes the `dev_*` tools: drive the workspace's `rpf dev` page like a user (open, click, type, press, scroll, evaluate, accessibility tree, console, network, screenshots), in a read-only browser |
+| `mcp` | The Forge MCP server on stdio, with a profile's settings. Includes `orientation`, `examples` and `scaffold_component` (local, they work without the instance), and the `dev_*` tools: drive the workspace's `rpf dev` page like a user (open, click, type, press, scroll, evaluate, accessibility tree, console, network, screenshots), in a read-only browser |
 
 `rpforge <command> --help` lists every flag. For agents and CI: `--json` (one JSON document on stdout),
 `--no-interactive`, `--yes`, `--dry-run`, and fixed exit codes (0 ok, 1 refused or failed, 2 usage, 3 sign-in,

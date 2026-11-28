@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { configureWorkspace } from '@quixomatic/forge-core/workspace/layout.ts';
 import { resolveFor, runState, type Ctx } from '../context.ts';
 import { markRunningHere } from './update.ts';
+import { VERSION } from '../version.ts';
 
 /**
  * `rpforge mcp [--profile p]`: the Forge MCP server on stdio, from this install (.plans/rp-cli.md §2.2, Decision 7).
@@ -21,7 +22,7 @@ export async function mcp(ctx: Ctx): Promise<void> {
         `[rpforge mcp] ${r.profile ? `profile ${r.profile}` : r.mode} (${r.why}): ${r.config.instance}\n`
     );
     const { startServer } = await import('../../../forge-mcp/src/server.ts');
-    await startServer(r.config, { name: 'rpforge mcp' });
+    await startServer(r.config, { name: 'rpforge mcp', rpfVersion: VERSION });
     runState.keepRunning = true;
     // Recorded while it runs, so `rpf update` can warn that it holds this install's files.
     markRunningHere('mcp');

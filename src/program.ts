@@ -15,6 +15,7 @@ import { afterCommand, registerUpdate } from './commands/update.ts';
 import { registerDev } from './commands/dev.ts';
 import { registerPreview } from './commands/preview.ts';
 import { registerForge } from './commands/forge.ts';
+import { registerKnowledge } from './commands/knowledge.ts';
 
 /** The command that ran (top-level name and flags), for the update notice after it. */
 const lastRun: { opts: GlobalOptions | null; name: string } = { opts: null, name: '' };
@@ -26,7 +27,7 @@ const lastRun: { opts: GlobalOptions | null; name: string } = { opts: null, name
 export function buildProgram(): Command {
     const program = new Command('rpforge')
         .description(
-            'React Portal from the terminal: init (a new draft portal and its workspace), local workspaces (pull, status, diff, resolve, check, push, rename, new component), seed (an app pack onto another instance), live lookups (components, docs, api, themes, portals), the built-in agent skills, profiles, sign-in, doctor, and the Forge MCP server'
+            'React Portal from the terminal: init (a new draft portal and its workspace), local workspaces (pull, status, diff, resolve, check, push, rename, new component), seed (an app pack onto another instance), live lookups (components, docs, api, themes, portals), orient and examples (what an agent should know first), the built-in agent skills, profiles, sign-in, doctor, and the Forge MCP server'
         )
         .version(VERSION, '-v, --version')
         .option(
@@ -72,6 +73,7 @@ export function buildProgram(): Command {
     registerSeed(program, run);
     registerNew(program, run);
     registerLookup(program, run);
+    registerKnowledge(program, run);
     registerSkills(program, run);
     registerDoctor(program, run);
     registerMcp(program, run);
