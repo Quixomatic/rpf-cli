@@ -10,6 +10,7 @@ import {
     namespaceRefusal,
 } from '@quixomatic/forge-core/create/component-id.ts';
 import { configureWorkspace, formatFile } from '@quixomatic/forge-core/workspace/layout.ts';
+import { isComponentManifest, readManifest, writeManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
 import { usage } from '../out.ts';
 import type { Ctx } from '../context.ts';
 import { answered } from './auth.ts';
@@ -217,8 +218,6 @@ export async function newComponent(
     if (!(KINDS as readonly string[]).includes(kind)) throw usage(`--kind ${kind}: one of ${KINDS.join(', ')}`);
     const dir = join(ws, 'components', '@' + ns, key);
     if (existsSync(dir)) throw usage(`${rel(dir)} already exists`);
-    const name = o.name || title(key);
-    const files = scaffold(`${ns}/${key}`, kind as Kind, name, o.description || '');
     configureWorkspace({
         repo: '',
         apps: ws,
@@ -227,6 +226,36 @@ export async function newComponent(
         hostTypes: '',
         typesFrom: '',
     });
+    const written = await writeNewComponent(ws, `${ns}/${key}`, kind as Kind, o.name, o.description);
+    if (!ctx.out.o.json) {
+        ctx.out.line(ctx.out.c.green(`created ${kind} ${ns}/${key}`) + ctx.out.c.dim(` in ${rel(ws)}`));
+        for (const f of written) ctx.out.line('  + ' + f);
+        ctx.out.line(ctx.out.c.dim('next: rpforge check (compiles it on the instance, writes nothing) · rpforge push'));
+    }
+    ctx.out.result('new component', { workspace: ws, uniqueId: `${ns}/${key}`, kind, files: written });
+}
+
+/**
+ * Writes a scaffolded component folder (formatted with the configured Prettier style) and, in a component
+ * workspace, adds it to the manifest's tracked components (.plans/component-workspaces.md §2). The caller has
+ * validated the id and configured the workspace (configureWorkspace).
+ * @param ws the workspace folder
+ * @param uid `<namespace>/<key>`
+ * @param kind the component kind
+ * @param name the display name (default: from the key)
+ * @param description the description
+ * @returns the written paths, relative to the workspace
+ */
+export async function writeNewComponent(
+    ws: string,
+    uid: string,
+    kind: Kind,
+    name?: string,
+    description?: string
+): Promise<string[]> {
+    const [ns, key] = uid.split('/');
+    const dir = join(ws, 'components', '@' + ns, key);
+    const files = scaffold(uid, kind, name || title(key), description || '');
     mkdirSync(dir, { recursive: true });
     const written: string[] = [];
     for (const [f, content] of Object.entries(files)) {
@@ -234,12 +263,13 @@ export async function newComponent(
         writeFileSync(join(dir, f), await formatFile(rp, content.endsWith('\n') ? content : content + '\n'));
         written.push(rp);
     }
-    if (!ctx.out.o.json) {
-        ctx.out.line(ctx.out.c.green(`created ${kind} ${ns}/${key}`) + ctx.out.c.dim(` in ${rel(ws)}`));
-        for (const f of written) ctx.out.line('  + ' + f);
-        ctx.out.line(ctx.out.c.dim('next: rpforge check (compiles it on the instance, writes nothing) · rpforge push'));
+    const m = readManifest(ws);
+    if (m && isComponentManifest(m)) {
+        for (const inst of Object.values(m.instances))
+            inst.components = Array.from(new Set([...(inst.components || []), uid])).sort();
+        await writeManifest(ws, m);
     }
-    ctx.out.result('new component', { workspace: ws, uniqueId: `${ns}/${key}`, kind, files: written });
+    return written;
 }
 
 export function registerNew(program: Command, run: Run): void {

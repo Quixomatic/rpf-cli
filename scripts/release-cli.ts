@@ -67,7 +67,7 @@ const files: string[] = packed.files.map((f: any) => f.path).sort();
 // The dev host's build (rpf dev), as check-pack.ts allows it: JS chunks, their license notes, the kit's CSS deps and
 // two JSON manifests.
 const DEV_HOST_FILE =
-    /^assets\/dev-host\/(boot\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
+    /^assets\/dev-host\/((boot|stage)\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
 // Forge's build (rpf forge), as check-pack.ts allows it: the server bundle, the client and its notices.
 const FORGE_FILE =
     /^assets\/forge-app\/(server\.mjs|THIRD_PARTY_NOTICES\.txt|app\/(index\.html|favicon\.svg|assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)))$/;

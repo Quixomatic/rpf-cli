@@ -4,7 +4,8 @@ import * as p from '@clack/prompts';
 import type { Command } from 'commander';
 import { ForgeClient } from '@quixomatic/forge-core/client.ts';
 import { configureWorkspace, MANIFEST } from '@quixomatic/forge-core/workspace/layout.ts';
-import { instanceKey, readManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
+import { instanceKey, isComponentManifest, readManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
+import { COMPONENT_ID_RE } from '@quixomatic/forge-core/create/component-id.ts';
 import { pull as enginePull } from '@quixomatic/forge-core/workspace/pull.ts';
 import { status as engineStatus } from '@quixomatic/forge-core/workspace/status.ts';
 import { diff as engineDiff, type Against } from '@quixomatic/forge-core/workspace/diff.ts';
@@ -197,6 +198,10 @@ function finish(ctx: Ctx, command: string, c: Conn | null, result: any, bad: boo
 /* ---------------- pull ---------------- */
 
 export interface PullOptions {
+    /** Component workspaces: uniqueIds to add and pull (comma-separated). */
+    component?: string;
+    /** Component workspaces: the application of a new one. */
+    app?: string;
     name?: string;
     out?: string;
     updateSet?: string;
@@ -221,6 +226,8 @@ export async function pull(ctx: Ctx, portalArg: string | undefined, o: PullOptio
     if (o.mode && !['auto', 'fresh', 'adopt'].includes(o.mode))
         throw usage(`--mode ${o.mode}: one of auto, fresh, adopt`);
     const ws = currentWorkspace(ctx);
+    const wsManifest = ws ? readManifest(ws) : null;
+    if (o.component || o.app || (!portalArg && isComponentManifest(wsManifest))) return pullComponents(ctx, ws, o);
     const c = await connect(ctx);
     let portal = portalArg || '';
     let out = o.out ? resolve(o.out) : '';
@@ -267,6 +274,75 @@ export async function pull(ctx: Ctx, portalArg: string | undefined, o: PullOptio
     for (;;) {
         try {
             result = await step(ctx, `Pulling ${portal} from ${c.key}`, () => enginePull(c.client, args));
+            break;
+        } catch (e) {
+            const err = e as any;
+            if (err && err.code === 'update_set_required') {
+                const sets: { id: string; name: string }[] = (err.details && err.details.updateSets) || [];
+                if (ctx.interactive && sets.length && !args.updateSet) {
+                    args.updateSet = answered(
+                        await p.select({
+                            message: `Which update set of ${err.details.app} should pushes write into?`,
+                            options: sets.map((s) => ({ value: s.name, label: s.name })),
+                        })
+                    );
+                    continue;
+                }
+                throw new CliError(EXIT.usage, 'update_set_required', cliText(err.message), err.details);
+            }
+            throw e;
+        }
+    }
+    if (!ctx.out.o.json) renderPull(ctx.out, result);
+    finish(ctx, 'pull', c, result, failed(result));
+}
+
+/**
+ * `rpforge pull --component <ids> [--app <scope>]` and `rpforge pull` in a component workspace
+ * (.plans/component-workspaces.md §3): adds the components to the tracked list and pulls them (three-way in an
+ * existing workspace); outside one, `--app` makes a new component workspace (--name / --out / --dir).
+ * @param ctx the command context
+ * @param ws the current workspace folder ('' = none)
+ * @param o the pull options
+ */
+async function pullComponents(ctx: Ctx, ws: string, o: PullOptions): Promise<void> {
+    const c = await connect(ctx);
+    const ids = list(o.component) || [];
+    const bad = ids.filter((u) => !COMPONENT_ID_RE.test(u));
+    if (bad.length) throw usage(`--component ${bad.join(', ')}: give <namespace>/<key>`);
+    const m = ws ? readManifest(ws) : null;
+    let out = o.out ? resolve(o.out) : '';
+    let base = '';
+    if (!out && ws && m) {
+        if (!isComponentManifest(m))
+            throw usage(
+                `${rel(ws)} is a portal workspace: pull components into a component workspace (--out <folder> --app <scope>)`
+            );
+        out = ws;
+    }
+    if (!out) {
+        if (!o.app) throw usage('A new component workspace needs --app <scope> (and --name or --out)');
+        if (!o.name) throw usage('A new component workspace needs a folder: --name <folder> or --out <path>');
+        const b = newWorkspaceBase(ctx, c);
+        base = b.base;
+        ctx.out.info(`new workspaces go into ${rel(base)} (${b.why})`);
+    }
+    configure(base || dirname(out), out || base);
+    const args: any = {
+        app: o.app,
+        components: ids,
+        name: o.name,
+        out: out || undefined,
+        updateSet: o.updateSet,
+        mode: o.mode,
+        keepRemoved: !!o.keepRemoved,
+    };
+    let result: any;
+    for (;;) {
+        try {
+            result = await step(ctx, `Pulling ${ids.join(', ') || 'components'} from ${c.key}`, () =>
+                enginePull(c.client, args)
+            );
             break;
         } catch (e) {
             const err = e as any;
@@ -464,7 +540,8 @@ export async function pushCmd(ctx: Ctx, o: PushOptions): Promise<void> {
     requireTracked(ws, c);
     configure(dirname(ws), ws);
     const inst = readManifest(ws)!.instances[c.key];
-    const slug = inst.portal.slug;
+    // What a force push types back: the portal slug, or the app scope of a component workspace.
+    const slug = inst.portal.slug || inst.app.scope;
     const force = !!o.force;
     const common = { workspace: ws, force, removeFiles: list(o.removeFiles), reprocess: !!o.reprocess };
     const forced = c.r.config.forceDryRun;
@@ -565,6 +642,8 @@ export function registerWorkspace(program: Command, run: Run): void {
         .description(
             'Bring a portal into a local workspace: a fresh pull into a new folder, adopt a folder with files, or a three-way re-sync of the current workspace. Read-only on the instance'
         )
+        .option('--component <ids>', 'component workspace: components to add and pull (comma-separated <ns>/<key>)')
+        .option('--app <scope>', 'component workspace: the application of a new one')
         .option('--name <name>', 'folder name for a new workspace (default: the portal slug)')
         .option('--out <folder>', 'the exact folder for a new workspace (default: <base>/<slug>)')
         .option('--update-set <name>', 'the in-progress update set pushes write into (name or sys_id)')

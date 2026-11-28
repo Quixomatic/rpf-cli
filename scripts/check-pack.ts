@@ -45,7 +45,7 @@ console.log(
 const SKILL_FILE = /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$/;
 // The dev host's build (rpf dev): JS chunks, their license notes, the kit's CSS deps and two JSON manifests.
 const DEV_HOST_FILE =
-    /^assets\/dev-host\/(boot\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
+    /^assets\/dev-host\/((boot|stage)\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
 // Forge's build (rpf forge): the server bundle, the client (index.html, hashed assets, favicon) and its notices.
 const FORGE_FILE =
     /^assets\/forge-app\/(server\.mjs|THIRD_PARTY_NOTICES\.txt|app\/(index\.html|favicon\.svg|assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)))$/;
@@ -130,7 +130,7 @@ for (const f of forgeFiles.filter((x) => /\.(mjs|js|html|css)$/.test(x))) {
 }
 const devHostFiles = files.filter((f) => DEV_HOST_FILE.test(f));
 console.log(`  assets/dev-host: ${devHostFiles.length} files`);
-for (const want of ['assets/dev-host/boot.js', 'assets/dev-host/THIRD_PARTY_NOTICES.txt'])
+for (const want of ['assets/dev-host/boot.js', 'assets/dev-host/stage.js', 'assets/dev-host/THIRD_PARTY_NOTICES.txt'])
     if (!files.includes(want)) fail('missing from the package: ' + want);
 // The dev host may contain the host KIT (James, 2026-11-27) and nothing else of the app: no host runtime / portal /
 // studio modules, no server code, no seed, no secrets.

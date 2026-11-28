@@ -106,7 +106,7 @@ export function renderPull(out: Out, r: any): void {
         if (r.status) out.line(r.status.clean ? c.green('clean') : `status: ${countsText(r.status.counts)}`);
     } else {
         out.line(
-            `${c.bold(r.mode === 'adopt' ? 'Adopted' : 'Pulled')} ${r.portal ? r.portal.slug : ''} into ${rel(r.dir)}`
+            `${c.bold(r.mode === 'adopt' ? 'Adopted' : 'Pulled')} ${r.portal ? r.portal.slug : r.app ? r.app.scope + ' components' : ''} into ${rel(r.dir)}`
         );
         if (r.updateSet) out.line(c.dim(`pushes write into update set "${r.updateSet.name}"`));
         if (r.counts)

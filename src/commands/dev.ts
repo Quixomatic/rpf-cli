@@ -1,3 +1,4 @@
+import { isComponentWorkspace } from '@quixomatic/forge-core/dev/stage.ts';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,8 +52,9 @@ async function dev(ctx: Ctx, o: { port?: string; open?: boolean; newKey?: boolea
     const ws = findWorkspace(ctx.opts.dir ? resolve(ctx.opts.dir) : process.cwd());
     if (!ws)
         throw usage('No workspace here: cd into one (a folder with forge.workspace.json and portal.mjs) or pass --dir');
-    if (!existsSync(join(ws, 'portal.mjs')))
-        throw usage(`${ws} has no portal.mjs (component-only workspaces come later)`);
+    // A component workspace has no portal.mjs: rpf dev opens its component stage instead.
+    if (!existsSync(join(ws, 'portal.mjs')) && !isComponentWorkspace(ws))
+        throw usage(`${ws} has no portal.mjs and no components`);
     const r = resolveFor({ ...ctx, opts: { ...ctx.opts, dir: ws } });
     const client = new ForgeClient(r.config);
     const log = (s: string) => ctx.out.info(`[rpf dev] ${s}`);
@@ -85,7 +87,9 @@ async function dev(ctx: Ctx, o: { port?: string; open?: boolean; newKey?: boolea
 export function registerDev(program: Command, run: Run): void {
     program
         .command('dev')
-        .description('Preview the workspace portal locally with live instance data; saving a file updates the page')
+        .description(
+            'Preview the workspace portal locally with live instance data (in a component workspace: the component stage); saving a file updates the page'
+        )
         .option('--port <n>', 'listen on this port (default: a random free port)')
         .option('--open', 'open the preview in the default browser')
         .option('--new-key', 'rotate the local run key (browsers that entered before must use the new link)')

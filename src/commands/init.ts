@@ -31,6 +31,7 @@ import { resolveFor, type Ctx } from '../context.ts';
 import { answered } from './auth.ts';
 import { prettierConfigFor } from './workspace.ts';
 import { nearestProject, syncSkills } from './skills.ts';
+import { initComponent } from './init-component.ts';
 import { cliText, rel, renderPull } from '../render.ts';
 
 /**
@@ -1279,5 +1280,30 @@ export function registerInit(program: Command, run: Run): void {
         .option('--no-skills', "don't install the agent skills into the project's .claude/skills")
         .option('--no-pull', "create the draft only; don't pull it into a folder")
         .option('--request-id <id>', 'idempotency key: a retry with the same id replays instead of duplicating');
-    cmd.action(run((ctx) => init(ctx, cmd.opts() as InitOptions, cmd)));
+    cmd.option('--component', 'a component-only workspace (no portal): app, update set, then --pull and / or --new')
+        .option('--pull <ids>', 'with --component: existing components of the app to pull (comma-separated <ns>/<key>)')
+        .option('--new <id>', 'with --component: scaffold a new component (<ns>/<key>; --kind sets its kind)')
+        .option('--kind <kind>', 'with --new: widget, primitive, block, layout or utility (default widget)');
+    cmd.action(
+        run((ctx) => {
+            const o = cmd.opts() as any;
+            if (!o.component) return init(ctx, o as InitOptions, cmd);
+            // The program's hidden global --kind (a one-off sign-in kind) shares the name: read whichever caught it.
+            return initComponent(ctx, {
+                app: o.app,
+                updateSet: o.updateSet,
+                newUpdateSet: o.newUpdateSet,
+                pull: o.pull,
+                new: o.new,
+                kind: o.kind || (cmd.optsWithGlobals() as { kind?: string }).kind,
+                name: o.name,
+                out: o.out,
+                prettierrc: o.prettierrc,
+                gitignore: o.gitignore,
+                git: o.git,
+                readme: o.readme,
+                skills: o.skills,
+            });
+        })
+    );
 }

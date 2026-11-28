@@ -3,6 +3,26 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
+## Unreleased
+
+Needs React Portal 1.73.0+ on the instance for component workspaces (Forge feature `component-workspaces`).
+
+### Added
+
+- **Component-only workspaces**: build one or more widgets (primitives, blocks, layouts) of a scoped app without a
+  portal. `rpf init --component` (app, update set or a new one, `--pull <ids>`, `--new <id> --kind`),
+  `rpf pull --component <ids>` (add components; `--app` + `--name` for a new workspace), `rpf new component` adds to
+  the tracked list. `status`, `diff`, `check` and `push` work as for portals and push into the workspace's app and
+  update set (switched, verified and restored per request); the plan names the portals that use each changed
+  component, which are reprocessed as a Studio save would. Components of another app and React Portal's own app are
+  refused.
+- **The component stage** (`rpf dev` in a component workspace, `/__rpf/stage`): a component picker, an options form
+  generated from `options.schema.json` (or JSON), URL params and context (table, record with a picker, view, query,
+  extra `q` pairs), the theme of any portal (rendered under that portal's slug) or any theme, light / dark, and
+  phone / tablet / laptop / full / custom widths, with real data and staged `server.js`. Settings persist in
+  `stage.json` (committed, never pushed).
+- MCP: `workspace_pull` takes `app` + `components`; new `dev_stage` tool.
+
 ## 0.3.1 (2026-11-28)
 
 ### Fixed

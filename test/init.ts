@@ -69,7 +69,10 @@ ok(
 
 /* ---------------- mock instance ---------------- */
 let legacy = false;
+/** An instance without the component-workspaces feature (older React Portal). */
+let noComponents = false;
 const posts: { path: string; body: any }[] = [];
+const snapshots: Record<string, string>[] = [];
 const sets = [
     { id: 'a'.repeat(32), name: 'Default', isDefault: true, createdBy: 'admin', remembered: false },
     { id: 'b'.repeat(32), name: 'HR work', isDefault: false, createdBy: 'dev', remembered: true },
@@ -87,7 +90,14 @@ const server = Bun.serve({
                 enabled: true,
                 user: 'dev',
                 capabilities: { author: true, design: true, publish: false },
-                ...(legacy ? {} : { reactPortal: '1.53.0', forgeApi: 1, globalHelpers: '1.7.0' }),
+                ...(legacy
+                    ? {}
+                    : {
+                          reactPortal: '1.53.0',
+                          forgeApi: 1,
+                          globalHelpers: '1.7.0',
+                          features: noComponents ? [] : ['component-workspaces'],
+                      }),
             });
         if (path === '/apps')
             return respond({
@@ -144,6 +154,61 @@ const server = Bun.serve({
         if (path === '/themes') return respond([{ key: 'ocean', name: 'Ocean', active: true, tokens: {} }]);
         if (path === '/icons') return respond({ names: ['house', 'house-plus'] });
         if (path === '/preview') return respond({ studioUrl: 'https://mock/studio' });
+        // Component workspaces: the app + components snapshot (no portal), with one component of x_hr.
+        if (path === '/workspace/snapshot') {
+            const want = String(u.searchParams.get('components') || '')
+                .split(',')
+                .filter(Boolean);
+            const card = {
+                table: 'x_312987_portal_component',
+                id: '7'.repeat(32),
+                scope: 'c'.repeat(32),
+                modCount: 1,
+                updatedOn: '2026-11-28 10:00:00',
+                updatedBy: 'dev',
+                hash: 'h1',
+                uniqueId: 'x_hr/card',
+                revision: 1,
+                files: [],
+                fields: {
+                    name: 'Card',
+                    namespace: 'x_hr',
+                    key: 'card',
+                    unique_id: 'x_hr/card',
+                    kind: 'widget',
+                    client_script: 'export default function Card() {\n    return null;\n}\n',
+                    tailwind: 'true',
+                    active: 'true',
+                    placeable: 'true',
+                },
+            };
+            snapshots.push(Object.fromEntries(u.searchParams));
+            return respond({
+                format: 1,
+                kind: 'component',
+                reactPortal: '1.73.0',
+                instance: u.origin,
+                user: 'dev',
+                portal: null,
+                app: { id: 'c'.repeat(32), scope: 'x_hr', name: 'HR' },
+                missing: want.filter((x) => x !== 'x_hr/card'),
+                foreign: [],
+                schema: {},
+                records: [],
+                theme: null,
+                criteria: [],
+                images: [],
+                updateSets: sets.map((x) => ({ id: x.id, name: x.name })),
+                usage: {},
+                components: {
+                    total: 1,
+                    offset: 0,
+                    items: want.includes('x_hr/card') ? [card] : [],
+                    next: null,
+                },
+                refs: {},
+            });
+        }
         if (path.startsWith('/write/')) {
             const b = await req.json();
             posts.push({ path, body: b });
@@ -378,6 +443,74 @@ try {
     ok('new component: an underscore in the key → exit 2', r.code === 2, r);
     r = await cli(['new', 'component', 'acme/x-y', '--json', '--no-interactive']);
     ok('new component outside a workspace → exit 2', r.code === 2, r);
+
+    /* ---------- init --component (component workspaces) ---------- */
+    const CW = ['init', '--component', '--json', '--no-interactive', '--no-git', '--no-skills'];
+    r = await cli([...CW, '--update-set', 'HR work']);
+    ok('init --component without --app → exit 2', r.code === 2 && /--app/.test(r.out), r);
+    r = await cli([...CW, '--app', 'x_hr']);
+    ok('init --component without an update set → exit 2', r.code === 2 && /--update-set/.test(r.out), r);
+    r = await cli([...CW, '--app', 'x_hr', '--update-set', 'HR work', '--pull', 'Bad/Id']);
+    ok('init --component: a bad --pull id → exit 2', r.code === 2 && /--pull/.test(r.out), r);
+    r = await cli([...CW, '--app', 'x_312987_portal', '--update-set', 'HR work']);
+    ok("init --component: React Portal's own app → exit 2", r.code === 2 && /React Portal itself/.test(r.out), r);
+    noComponents = true;
+    r = await cli([...CW, '--app', 'x_hr', '--update-set', 'HR work']);
+    ok(
+        'init --component on a React Portal without the feature → incompatible',
+        r.code !== 0 && /no component workspaces/.test(r.out),
+        r
+    );
+    noComponents = false;
+    const cwDir = join(HOME, 'hr-components');
+    r = await cli([
+        ...CW,
+        '--app',
+        'x_hr',
+        '--update-set',
+        'HR work',
+        '--pull',
+        'x_hr/card',
+        '--new',
+        'x_hr/badge',
+        '--kind',
+        'primitive',
+        '--out',
+        cwDir,
+    ]);
+    const cwOut = json(r.out);
+    ok('init --component: pull + new', r.code === 0 && cwOut && cwOut.ok && cwOut.kind === 'component', r);
+    ok(
+        'init --component: asked the app and the component, no portal',
+        snapshots.some((q) => q.app === 'c'.repeat(32) || q.app === 'x_hr') && snapshots.every((q) => !q.portal),
+        snapshots
+    );
+    const cwMan = JSON.parse(readFileSync(join(cwDir, 'forge.workspace.json'), 'utf8'));
+    const cwInst: any = Object.values(cwMan.instances)[0];
+    ok(
+        'init --component: manifest kind, set and components',
+        cwMan.kind === 'component' &&
+            cwInst.updateSet.name === 'HR work' &&
+            cwInst.components.join() === 'x_hr/badge,x_hr/card',
+        cwMan
+    );
+    ok(
+        'init --component: the pulled and the new component',
+        existsSync(join(cwDir, 'components', '@x_hr', 'card', 'main.tsx')) &&
+            existsSync(join(cwDir, 'components', '@x_hr', 'badge', 'main.tsx'))
+    );
+    ok('init --component: no portal.mjs', !existsSync(join(cwDir, 'portal.mjs')));
+    r = await cli([...CW, '--app', 'x_hr', '--update-set', 'HR work', '--out', cwDir]);
+    ok('init --component into a non-empty folder → exit 2', r.code === 2, r);
+    r = await cli(['pull', '--component', 'Nope', '--json', '--no-interactive'], cwDir);
+    ok('pull --component: a bad id → exit 2', r.code === 2, r);
+    r = await cli(['new', 'component', 'x_hr/third', '--json'], cwDir);
+    const after = JSON.parse(readFileSync(join(cwDir, 'forge.workspace.json'), 'utf8'));
+    ok(
+        'new component in a component workspace joins the tracked list',
+        r.code === 0 && (Object.values(after.instances)[0] as any).components.includes('x_hr/third'),
+        r
+    );
 } finally {
     server.stop(true);
 }
