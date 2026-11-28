@@ -30,6 +30,24 @@ Needs React Portal 1.73.0+ on the instance for component workspaces (Forge featu
 
 - A push from a component workspace no longer stops after writing while it rebases the local base (it looked for a
   portal.mjs).
+- MCP `read_doc` accepts a heading with its leading `#`s, as its own headings list prints them (it returned 404).
+- `rpf forge`: a Claude turn's API-equivalent cost is that turn's, not the session's running total; a BYOK turn
+  resumed after an approval keeps its start time and sums every segment's usage; a run that fails (also right after
+  an approval answer) stores its error on the message instead of leaving an empty reply.
+
+### Changed
+
+- MCP `search_docs` drops template docs unless asked for, and when the query names a camelCase option
+  (`layoutOptions`) also searches its words, so the page that owns the option is listed. (The next React Portal
+  release ranks this on the instance too.)
+- MCP `dev_open` / `dev_act` return server calls and record watch as counts plus failures by default (`verbose` for
+  the full lists). `dev_inspect find` (`text=…` or a CSS selector, across shadow roots) reports each match's
+  visibility, rect and the hiding element; `dev_eval` says the portal renders in shadow roots.
+- `rpf forge`: the agent's rules gained a where-to-look map (page header options, header slots, finding a page),
+  focused reads, batched edits, the visibility rule (text in the DOM is not proof it is visible), `workspace_check`
+  in place of a separate push dry run, and an end-of-turn summary. Claude turns get one shell (PowerShell on
+  Windows, Bash elsewhere), rpf instructions without the remote-authoring workflow, and `dev_open`, `read_doc` and
+  `workspace_check` loaded without a tool search.
 
 ## 0.3.1 (2026-11-28)
 
