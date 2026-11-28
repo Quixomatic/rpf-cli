@@ -75,6 +75,19 @@ const FORGE_MARKERS: [RegExp, string][] = [
     [/\.plans\/|\bsaleswon\b|\bx_saw_|TurboForge[\\/]react-portal/i, 'internal references'],
     [/\bt3[ ._-]?code\b|\bt3\.gg\b|\bt3tools\b|pingdotgg/i, 'the reference UI’s name or brand'],
 ];
+// The Claude Agent SDK is a normal npm dependency of rpf (proprietary license): npm installs it from Anthropic, and
+// Forge imports it at runtime. Its code must never be inlined into Forge's bundle, which would redistribute it.
+{
+    const server = readFileSync(join(ROOT, 'assets/forge-app/server.mjs'), 'utf8');
+    // Log tags of the SDK's own Query class: present in its code, absent from ours.
+    if (/\[Query\.(readMessages|streamInput|handleControlRequest)\]/.test(server))
+        fail('assets/forge-app/server.mjs inlines the Claude Agent SDK (it must stay an external import)');
+    if (!/import\(\s*["']@anthropic-ai\/claude-agent-sdk["']\s*\)/.test(server))
+        fail('assets/forge-app/server.mjs no longer imports @anthropic-ai/claude-agent-sdk at runtime');
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    if (!pkg.dependencies?.['@anthropic-ai/claude-agent-sdk'])
+        fail('@anthropic-ai/claude-agent-sdk must be a runtime dependency of rpf (Forge imports it, never bundles it)');
+}
 for (const f of forgeFiles.filter((x) => /\.(mjs|js|html|css)$/.test(x))) {
     const text = readFileSync(join(ROOT, f), 'utf8');
     for (const [re, what] of FORGE_MARKERS) {

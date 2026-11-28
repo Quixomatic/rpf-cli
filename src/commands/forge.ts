@@ -22,6 +22,7 @@ import { diff as engineDiff } from '@quixomatic/forge-core/workspace/diff.ts';
 import { CliError, EXIT } from '../out.ts';
 import { runState, type Ctx } from '../context.ts';
 import { VERSION } from '../version.ts';
+import { makeProfiles } from './forge-profiles.ts';
 
 /**
  * `rpf forge [dir]`: the local agent workspace (.plans/rpf-forge-design.md). Starts one server on 127.0.0.1 that
@@ -93,6 +94,8 @@ export function makeForgeCore() {
             };
         },
         findBrowser: () => findBrowser(),
+        // Settings › Instances: the same profiles, store and sign-in as `rpf auth` (design §3.3).
+        profiles: makeProfiles(),
         // The workspace engine for Forge's buttons (status, check, the push dialog, resolve): the same functions and
         // result objects as `rpf status / check / push / resolve --json`, with the profile the workspace resolves to.
         workspace: {
