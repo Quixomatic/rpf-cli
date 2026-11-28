@@ -22,6 +22,14 @@ Needs React Portal 1.73.0+ on the instance for component workspaces (Forge featu
   phone / tablet / laptop / full / custom widths, with real data and staged `server.js`. Settings persist in
   `stage.json` (committed, never pushed).
 - MCP: `workspace_pull` takes `app` + `components`; new `dev_stage` tool.
+- **`rpf forge`: a "Components" start** in the new-project wizard (app, update set or a new one, existing components
+  to pull and / or a new one to scaffold); a component project's Preview is the component stage, which stacks its
+  panel above the frame in narrow panes.
+
+### Fixed
+
+- A push from a component workspace no longer stops after writing while it rebases the local base (it looked for a
+  portal.mjs).
 
 ## 0.3.1 (2026-11-28)
 

@@ -1,3 +1,5 @@
+import { writeNewComponent, type Kind } from './new.ts';
+import { COMPONENT_FEATURE } from './init-component.ts';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -104,7 +106,17 @@ function groupCounts(creates: { table: string }[]): [string, number][] {
  */
 async function pullInto(
     client: ForgeClient,
-    o: { portal: string; folder: string; updateSet: string; extras: Extras; readme?: string; retry?: boolean },
+    o: {
+        portal?: string;
+        /** A component workspace: the app and its components instead of a portal. */
+        app?: string;
+        components?: string[];
+        folder: string;
+        updateSet: string;
+        extras: Extras;
+        readme?: string;
+        retry?: boolean;
+    },
     step: (s: string) => void
 ): Promise<{ pull: Record<string, unknown>; files: string[] }> {
     mkdirSync(o.folder, { recursive: true });
@@ -116,10 +128,10 @@ async function pullInto(
         hostTypes: '',
         typesFrom: '',
     });
-    step(`Pulling ${o.portal} into ${o.folder}`);
+    step(`Pulling ${o.portal || (o.components || []).join(', ') || 'the component workspace'} into ${o.folder}`);
     // A retry after a pull that stopped part way adopts what it left (auto); a first pull wants an empty folder.
     const pulled = await enginePull(client, {
-        portal: o.portal,
+        ...(o.portal ? { portal: o.portal } : { app: o.app, components: o.components || [] }),
         out: o.folder,
         updateSet: o.updateSet,
         mode: o.retry ? 'auto' : 'fresh',
@@ -235,6 +247,8 @@ export function makeCreate() {
                 capabilities: status.capabilities,
                 warning: compat.state === 'too-new' ? compat.message : '',
                 canCreateSets: cmpVersion(helpers, HELPERS_UPDATE_SETS) >= 0,
+                // The Component start needs React Portal 1.73.0+ (GET /status features).
+                componentWorkspaces: Array.isArray(status.features) && status.features.includes(COMPONENT_FEATURE),
                 apps,
             };
         },
@@ -378,6 +392,73 @@ export function makeCreate() {
                 pull: pulled,
                 files,
                 pullError: pullError || undefined,
+            };
+        },
+        /** The Component start's picker: the app's active components (Table API, as the signed-in user). */
+        components: async (profile: string, appId: string) => {
+            const { client } = clientFor(profile);
+            const rows = await client.tableRead(
+                'x_312987_portal_component',
+                `sys_scope=${appId}^active=true^ORDERBYunique_id`,
+                ['unique_id', 'name', 'kind'],
+                500
+            );
+            return rows.map((r) => ({ uniqueId: r.unique_id, name: r.name, kind: r.kind }));
+        },
+        /** The Component start: a new update set when asked, the pull, an optional new component, the extras. */
+        componentWorkspace: async (
+            profile: string,
+            o: {
+                app: string;
+                components: string[];
+                newComponent?: { id: string; kind: string } | null;
+                folder: string;
+                updateSet: string | { create: string };
+                extras: Extras;
+            },
+            step: (s: string) => void
+        ) => {
+            if (!isEmptyDir(o.folder))
+                throw refusal('folder_not_empty', `${o.folder} is not empty: pick an empty or new folder`);
+            const { client, instance } = clientFor(profile);
+            let setRef = typeof o.updateSet === 'string' ? o.updateSet : '';
+            let createdSet: any = null;
+            if (typeof o.updateSet === 'object') {
+                step(`Creating the update set "${o.updateSet.create}"`);
+                const made: any = await client.post('/write/create_update_set', {
+                    app: o.app,
+                    name: o.updateSet.create,
+                    dryRun: false,
+                });
+                createdSet = made.result && made.result.updateSet;
+                if (!createdSet || !createdSet.id) throw refusal('update_set_failed', 'The update set was not created');
+                setRef = createdSet.id;
+            }
+            const r = await pullInto(
+                client,
+                {
+                    app: o.app,
+                    components: o.components,
+                    folder: o.folder,
+                    updateSet: setRef,
+                    extras: o.extras,
+                    readme:
+                        `# Components\n\nA React Portal component workspace on ${instance}. Pushes write into the update set recorded in forge.workspace.json.\n\n` +
+                        '```bash\nrpf dev      # the component stage\nrpf status   # what changed, here and on the instance\nrpf push     # dry run, then the confirmed push\n```\n',
+                },
+                step
+            );
+            const files = r.files.slice();
+            if (o.newComponent) {
+                step(`Scaffolding ${o.newComponent.id}`);
+                files.push(...(await writeNewComponent(o.folder, o.newComponent.id, o.newComponent.kind as Kind)));
+            }
+            return {
+                kind: 'component',
+                folder: o.folder,
+                updateSet: createdSet || (r.pull as any).updateSet,
+                pull: r.pull,
+                files,
             };
         },
         /** Pulls an existing portal into an empty folder (the Pull start, and Retry pull after a create). */
