@@ -24,6 +24,7 @@ import { runState, type Ctx } from '../context.ts';
 import { VERSION } from '../version.ts';
 import { makeProfiles } from './forge-profiles.ts';
 import { makeUpdate } from './update.ts';
+import { makeCreate } from './forge-create.ts';
 
 /**
  * `rpf forge [dir]`: the local agent workspace (.plans/rpf-forge-design.md). Starts one server on 127.0.0.1 that
@@ -99,6 +100,8 @@ export function makeForgeCore() {
         profiles: makeProfiles(),
         // About and updates: the CLI's update cache, registry check and installer command.
         update: makeUpdate(),
+        // The new-project wizard: rpf init's and rpf pull's steps, answered from the browser (design §3.2).
+        create: makeCreate(),
         // The workspace engine for Forge's buttons (status, check, the push dialog, resolve): the same functions and
         // result objects as `rpf status / check / push / resolve --json`, with the profile the workspace resolves to.
         workspace: {
