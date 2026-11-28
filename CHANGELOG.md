@@ -3,9 +3,9 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
-## Unreleased
+## 0.3.2 (2026-11-28)
 
-Needs React Portal 1.73.0+ on the instance for component workspaces (Forge feature `component-workspaces`).
+Needs React Portal 1.73.0+ on the instance for component workspaces (1.73.1 for the better docs ranking) (Forge feature `component-workspaces`).
 
 ### Added
 
@@ -38,8 +38,8 @@ Needs React Portal 1.73.0+ on the instance for component workspaces (Forge featu
 ### Changed
 
 - MCP `search_docs` drops template docs unless asked for, and when the query names a camelCase option
-  (`layoutOptions`) also searches its words, so the page that owns the option is listed. (The next React Portal
-  release ranks this on the instance too.)
+  (`layoutOptions`) also searches its words, so the page that owns the option is listed. (React Portal 1.73.1 also
+  ranks this on the instance.)
 - MCP `dev_open` / `dev_act` return server calls and record watch as counts plus failures by default (`verbose` for
   the full lists). `dev_inspect find` (`text=…` or a CSS selector, across shadow roots) reports each match's
   visibility, rect and the hiding element; `dev_eval` says the portal renders in shadow roots.
