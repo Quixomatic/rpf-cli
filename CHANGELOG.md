@@ -3,7 +3,42 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
-## 0.2.0 (unreleased)
+## 0.3.0 (2026-11-28)
+
+Needs Node 24+. Adds `rpf forge`, a local AI builder for workspaces, plus fixes found by real use.
+
+### Added
+
+- **`rpf forge [dir]`**: a local app (localhost, behind a run key) for building React Portal workspaces with an AI agent.
+  - **Chat:** an agent that reads and edits the workspace's files, runs shell commands (with approvals), previews
+    the portal live through `rpf dev`, drives its own browser to check its work, and uses rpf's tools (docs, API
+    lookup, component and page reads, workspace status, check and dry-run push).
+  - **Providers:** bring your own key through the AI SDK (z.ai GLM 5.3 / 5.3 Flash / 5.3 FlashX, Anthropic, OpenAI,
+    Google), or your Claude subscription through the Claude Agent SDK (installed with rpf, loaded only when used).
+  - **Push:** the agent only ever dry-runs. You review the plan (creates, updates, compiles, warnings, overwritten
+    instance changes) and push from the push dialog, with stale-plan refusal, force push with the slug typed back,
+    progress per chunk and recovery after a failed chunk.
+  - **Workspace tools:** per-file tabs on a full editor with syntax highlighting, a file tree, line comments sent to
+    the agent, autosave with conflict detection, a diff tab, undo / redo / rewind of every edit, terminals, a
+    problems tab and a push plan tab.
+  - **Composer:** `@` files, `$` skills and `/` commands with chips; model and reasoning picker; context and cost
+    chips; compaction.
+  - **Settings:** providers and models, prices, instances and sign-in (the same profiles as `rpf auth`), projects,
+    keybindings, diffs, Doctor, Skills, About with update, open-source licenses.
+  - **New project wizard** (new, pull or copy a portal, with the instance's dry-run plan before anything is created)
+    and a first-run welcome page.
+  - **Usage:** tokens and cost per chat, project and model, with a usage page.
+- **Request cost:** prompt caching per provider, screenshots sent only to models that can see them, rarely used tools
+  loaded on demand, trimmed tool output. A real 25-step task went from 2.27M to 444k input tokens.
+
+### Fixed
+
+- **Packaging:** the bundled Forge server no longer imports a package rpf doesn't install (`ws`). `check:pack` now
+  refuses undeclared imports, and the release check starts `rpf forge` from the packed tarball.
+- **After an update with a tab open,** a missing app file returns 404 and the page reloads once instead of failing.
+- **Approvals survive a restart,** and a chat whose tool call never got a result heals on the next message.
+
+## 0.2.0 (2026-11-27)
 
 Needs Node 24+ and React Portal 1.53.0+ (Forge API level 1). Pulls write equal-order siblings in the instance's order
 only against a React Portal release whose workspace snapshot sends creation times; older instances keep the 0.1
