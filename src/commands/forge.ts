@@ -25,6 +25,7 @@ import { VERSION } from '../version.ts';
 import { makeProfiles } from './forge-profiles.ts';
 import { makeUpdate } from './update.ts';
 import { makeCreate } from './forge-create.ts';
+import { bundledSkillsDir } from './skills.ts';
 
 /**
  * `rpf forge [dir]`: the local agent workspace (.plans/rpf-forge-design.md). Starts one server on 127.0.0.1 that
@@ -177,6 +178,14 @@ export function makeForgeCore() {
                 ? { command: process.execPath, args: ['run', resolve(here, '..', 'cli.ts'), 'mcp'] }
                 : { command: process.execPath, args: [resolve(here, 'cli.mjs'), 'mcp'] },
         agentGuide: () => readGuide('react-portal/SKILL.md') || '',
+        skillsDir: () => {
+            // The same folder `rpf skills` installs from; a broken install just means no rpf skills in the `$` menu.
+            try {
+                return bundledSkillsDir();
+            } catch {
+                return undefined;
+            }
+        },
     };
 }
 
