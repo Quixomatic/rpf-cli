@@ -64,12 +64,17 @@ const tgz = packed ? join(PACKS, packed.filename) : '';
 ok(`npm pack → ${packed ? packed.filename : '?'}`, r.status === 0 && tgz && existsSync(tgz), r.stderr);
 if (!tgz || !existsSync(tgz)) process.exit(1);
 const files: string[] = packed.files.map((f: any) => f.path).sort();
+// The dev host's build (rpf dev), as check-pack.ts allows it: JS chunks, their license notes, the kit's CSS deps and
+// two JSON manifests.
+const DEV_HOST_FILE =
+    /^assets\/dev-host\/(boot\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
 const allowed = (f: string) =>
-    ['dist/cli.mjs', 'LICENSE', 'README.md', 'package.json'].includes(f) ||
+    ['dist/cli.mjs', 'LICENSE', 'README.md', 'CHANGELOG.md', 'package.json'].includes(f) ||
     /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$/.test(f) ||
-    /^assets\/react-portal-lockup(-on-dark)?\.svg$/.test(f);
+    /^assets\/react-portal-lockup(-on-dark)?\.svg$/.test(f) ||
+    DEV_HOST_FILE.test(f);
 ok(
-    `tarball: ${files.length} files, ${(packed.size / 1024).toFixed(0)} KB (only the bundle, skills, README art, LICENSE, README, package.json)`,
+    `tarball: ${files.length} files, ${(packed.size / 1024).toFixed(0)} KB (only the bundle, the dev host, skills, README art, LICENSE, README, CHANGELOG, package.json)`,
     files.every(allowed) && !files.some((f) => /^(src|scripts|test|node_modules)\//.test(f)),
     files.filter((f) => !allowed(f)).join('\n')
 );
@@ -133,6 +138,14 @@ ok(
 // 4. Is the name still free on npm? (read-only)
 r = run('npm', ['view', pkg.name, 'version', 'dist-tags', '--json']);
 const free = r.status !== 0 && /E404|404/.test((r.stderr || '') + (r.stdout || ''));
+// npm refuses to publish a version twice: catch it here, before anyone types a one-time code.
+r = run('npm', ['view', `${pkg.name}@${pkg.version}`, 'version']);
+ok(
+    `${pkg.version} is not published yet`,
+    free || (r.status === 0 && !r.stdout.trim()) || r.status !== 0,
+    `npm already has ${pkg.name}@${pkg.version}: bump the version (package.json) and add a CHANGELOG.md entry`
+);
+r = run('npm', ['view', pkg.name, 'version', 'dist-tags', '--json']);
 console.log(
     free
         ? `\nnpm: "${pkg.name}" is not published yet (the name is free).`

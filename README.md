@@ -10,8 +10,8 @@
 # rpforge
 
 React Portal from the terminal. `rpforge` (alias `rpf`) works with ServiceNow instances that run React Portal:
-instance profiles and sign-in, new draft portals, portals as local files you edit and push, app packs onto other
-instances, live lookups, built-in Claude Code skills, health checks, and the Forge MCP server.
+instance profiles and sign-in, new draft portals, portals as local files you edit and push, a local preview with live
+data (`rpf dev`), app packs onto other instances, live lookups, built-in Claude Code skills, health checks, and the Forge MCP server.
 
 Needs **Node 24** or newer, and React Portal on the instance with Forge enabled. Every call runs as your ServiceNow
 user through the instance's Forge API, so your React Portal roles apply. rpforge never publishes a portal and never
@@ -29,6 +29,7 @@ cd hr-portal
 rpforge status                                # local changes, instance changes, conflicts
 rpforge check                                 # format, lint, the instance compile, the push dry run
 rpforge push                                  # the dry run, then the confirmed push of exactly that plan
+rpf dev                                       # preview the portal locally; saving a file updates the page
 
 rpforge seed ./hr-portal --profile test       # an app pack onto another instance (plan first)
 rpforge skills install                        # the agent skills into .claude/skills
@@ -62,6 +63,7 @@ docs, or from the terminal:
 
 ```sh
 rpforge docs read studio/rpforge
+rpforge docs read studio/rpf-dev
 rpforge docs read studio/forge-mcp
 ```
 
@@ -69,9 +71,13 @@ rpforge docs read studio/forge-mcp
 
 rpforge has its own version. The instance reports a Forge API level, and rpforge checks it on every command: an
 older React Portal is refused with "update React Portal on the instance", a newer one gets a warning to update
-rpforge. `rpforge doctor` shows both. rpforge 0.1 speaks Forge API level 1 (React Portal 1.53.0 or later).
+rpforge. `rpforge doctor` shows both. rpforge 0.1 and 0.2 speak Forge API level 1 (React Portal 1.53.0 or later). What changed: CHANGELOG.md.
 
 ## License
 
 MIT, copyright TurboForge LLC, for this package. React Portal itself (the ServiceNow application) is a separate,
-proprietary product.
+proprietary product: its component records are fetched from your instance with your own rights and are never part of
+this package. The `rpf dev` host bundles React, Base UI, lucide, TanStack, sonner, cva, clsx, tailwind-merge,
+dnd-kit, Recharts, CodeMirror and TipTap, under their own licenses (MIT, ISC, Apache-2.0 for cva, BSD-3-Clause parts
+in Recharts' d3 build); their notices are in `assets/dev-host/THIRD_PARTY_NOTICES.txt`. The React Portal
+logo in the host kit is a trademark: the license covers the code, not the mark for use in other products.

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import type { Command } from 'commander';
 import { ForgeClient } from '@quixomatic/forge-core/client.ts';
 import { describeAuth, loadToken } from '@quixomatic/forge-core/auth.ts';
@@ -11,6 +12,7 @@ import { EXIT, errorJson, exitCodeOf } from '../out.ts';
 import { resolveFor, type Ctx } from '../context.ts';
 import { VERSION } from '../version.ts';
 import { skillsHealth } from './skills.ts';
+import { assetsDir } from './dev.ts';
 
 /**
  * `rpforge doctor`: local and instance health, one line per check (ok / warn / fail, with the fix). Read-only: one
@@ -100,6 +102,29 @@ export async function doctor(ctx: Ctx, o: { quick?: boolean }): Promise<void> {
             level: 'fail',
             message: `Prettier not loadable: ${(e as Error).message}`,
             fix: 'reinstall rpforge',
+        });
+    }
+    // rpf dev's toolchain: esbuild (a native binary per platform, the likeliest install problem), Tailwind's
+    // compile() and the prebuilt dev host. A one-line transform proves the binary runs, not only that it resolves.
+    try {
+        const esbuild: any = await import('esbuild');
+        await esbuild.transform('let a: number = 1', { loader: 'ts' });
+        const tw: any = await import('tailwindcss');
+        if (typeof tw.compile !== 'function') throw new Error('tailwindcss has no compile()');
+        // The module exports no version; its package.json does (exported by the package).
+        const twVersion = createRequire(import.meta.url)('tailwindcss/package.json').version;
+        const dir = assetsDir();
+        add({
+            id: 'dev',
+            level: 'ok',
+            message: `rpf dev: esbuild ${esbuild.version}, Tailwind ${twVersion}, dev host at ${dir}`,
+        });
+    } catch (e) {
+        add({
+            id: 'dev',
+            level: 'warn',
+            message: `rpf dev can't run here: ${(e as Error).message}`,
+            fix: 'reinstall rpf (esbuild ships a binary per platform; an install with --no-optional or a copied node_modules misses it)',
         });
     }
     const skills = skillsHealth(ctx.opts.dir);

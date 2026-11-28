@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import type { Command } from 'commander';
@@ -21,19 +21,22 @@ import { resolveFor, runState, type Ctx } from '../context.ts';
 type Run = (fn: (ctx: Ctx) => Promise<void> | void) => (...a: any[]) => Promise<void>;
 
 /** The dev host's built assets: the package's assets/dev-host, else the repo's packages/dev-host/dist (source runs). */
-function assetsDir(): string {
+export function assetsDir(): string {
     const here = dirname(fileURLToPath(import.meta.url));
-    // From source (the repo), the dev host's own fresh build wins over a copy left in rpforge/assets by a CLI build.
-    const candidates = [
-        resolve(here, '..', '..', '..', 'dev-host', 'dist'),
-        join(here, '..', 'assets', 'dev-host'),
-        join(here, '..', '..', 'assets', 'dev-host'),
-    ];
+    // From source (src/commands in the repo), the dev host's own fresh build wins over a copy left in rpforge/assets
+    // by a CLI build. The bundle (dist/cli.mjs) only ever uses its own assets: three levels up from an installed
+    // package is the global node_modules, where a package that happens to be named dev-host must never be served.
+    const fromSource = basename(here) === 'commands';
+    const candidates = fromSource
+        ? [resolve(here, '..', '..', '..', 'dev-host', 'dist'), join(here, '..', '..', 'assets', 'dev-host')]
+        : [join(here, '..', 'assets', 'dev-host')];
     for (const c of candidates) if (existsSync(join(c, 'boot.js'))) return c;
     throw new CliError(
         EXIT.failed,
         'dev_host_missing',
-        'The dev host assets are missing from this install: reinstall rpf (or build packages/dev-host)'
+        fromSource
+            ? 'The dev host assets are missing: build packages/dev-host (bun run build there)'
+            : 'The dev host assets are missing from this install: reinstall rpf'
     );
 }
 
