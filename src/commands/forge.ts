@@ -1,0 +1,142 @@
+import { existsSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
+import type { Command } from 'commander';
+import { CredentialStore, rpforgeHome } from '@quixomatic/forge-core/profiles/store.ts';
+import { findWorkspace } from '@quixomatic/forge-core/profiles/profiles.ts';
+import { readManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
+import { readGuide } from '@quixomatic/forge-core/guides.ts';
+import { CliError, EXIT } from '../out.ts';
+import { runState, type Ctx } from '../context.ts';
+import { VERSION } from '../version.ts';
+
+/**
+ * `rpf forge [dir]`: the local agent workspace (.plans/rpf-forge-design.md). Starts one server on 127.0.0.1 that
+ * serves the prebuilt Forge app (assets/forge-app) and its API, behind a run key, and opens it in the browser.
+ *
+ * The server is a separate prebuilt module (assets/forge-app/server.mjs, with Hono, tRPC and the AI SDK bundled in),
+ * loaded only by this command so other commands start as fast as before. It gets the few forge-core functions it
+ * needs from here (makeForgeCore), so there is one copy of forge-core in the process.
+ */
+
+type Run = (fn: (ctx: Ctx) => Promise<void> | void) => (...a: any[]) => Promise<void>;
+
+/** Where the Forge server and app live: the package's assets, or the repo's forge-app sources (source runs). */
+function forgeAssets(): { server: string; appDir: string; fromSource: boolean } {
+    const here = dirname(fileURLToPath(import.meta.url));
+    // From source (src/commands in the repo, run with bun): the server's TypeScript directly and forge-app's own
+    // fresh client build. The bundle (dist/cli.mjs) only ever uses its own assets.
+    if (basename(here) === 'commands') {
+        const app = resolve(here, '..', '..', '..', 'forge-app');
+        return { server: join(app, 'src', 'server', 'index.ts'), appDir: join(app, 'dist', 'app'), fromSource: true };
+    }
+    const assets = join(here, '..', 'assets', 'forge-app');
+    return { server: join(assets, 'server.mjs'), appDir: join(assets, 'app'), fromSource: false };
+}
+
+/**
+ * The functions the Forge server uses from forge-core (see packages/forge-app/src/server/core.ts).
+ */
+export function makeForgeCore() {
+    const home = rpforgeHome();
+    let store: CredentialStore | null = null;
+    try {
+        store = new CredentialStore();
+    } catch {
+        // The keyring can't be reached: Forge runs, and Settings says keys can't be saved.
+        store = null;
+    }
+    const here = dirname(fileURLToPath(import.meta.url));
+    const fromSource = basename(here) === 'commands';
+    return {
+        version: VERSION,
+        home,
+        secrets: store && {
+            get: (entry: string) => ({ ...store!.secrets(entry) }) as Record<string, string>,
+            set: (entry: string, secrets: Record<string, string>) => {
+                if (Object.keys(secrets).length) store!.setSecrets(entry, secrets);
+                else store!.removeProfile(entry);
+            },
+            describe: () => ({ file: store!.file, keySource: store!.keys.source }),
+        },
+        findWorkspace: (dir: string) => findWorkspace(dir),
+        workspaceFacts: (dir: string) => {
+            let m;
+            try {
+                m = readManifest(dir);
+            } catch {
+                return null;
+            }
+            if (!m) return null;
+            const states = Object.values(m.instances);
+            const first = states[0];
+            return {
+                portal: first?.portal?.slug,
+                scope: first?.app?.scope,
+                instances: states.map((s) => s.url),
+            };
+        },
+        mcpCommand: () =>
+            fromSource
+                ? { command: process.execPath, args: ['run', resolve(here, '..', 'cli.ts'), 'mcp'] }
+                : { command: process.execPath, args: [resolve(here, 'cli.mjs'), 'mcp'] },
+        agentGuide: () => readGuide('react-portal/SKILL.md') || '',
+    };
+}
+
+/** Opens a URL in the default browser. */
+function openBrowser(url: string): void {
+    const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+    const args = process.platform === 'win32' ? ['/c', 'start', '""', url.replace(/&/g, '^&')] : [url];
+    spawn(cmd, args, { stdio: 'ignore', detached: true }).unref();
+}
+
+async function forge(ctx: Ctx, dir: string | undefined, o: { port?: string; open?: boolean; newKey?: boolean }) {
+    const a = forgeAssets();
+    if (!existsSync(a.server) || !existsSync(join(a.appDir, 'index.html')))
+        throw new CliError(
+            EXIT.failed,
+            'forge_app_missing',
+            a.fromSource
+                ? 'The Forge app is not built: run `bun run build` in packages/forge-app'
+                : 'The Forge app is missing from this install: reinstall rpf'
+        );
+    const target = dir || ctx.opts.dir;
+    const open = target ? resolve(target) : findWorkspace(process.cwd()) || undefined;
+    const mod = await import(pathToFileURL(a.server).href);
+    const server = await mod.startForge({
+        core: makeForgeCore(),
+        appDir: a.appDir,
+        open,
+        port: o.port ? parseInt(o.port, 10) : undefined,
+        newKey: !!o.newKey,
+        // The replay model is for building Forge itself; never on in an installed rpf.
+        devMock: a.fromSource && process.env.FORGE_DEV_MOCK === '1',
+        log: (s: string) => ctx.out.info(`[rpf forge] ${s}`),
+    });
+    if (ctx.opts.json) process.stdout.write(JSON.stringify({ url: server.url, enterUrl: server.enterUrl }) + '\n');
+    else {
+        ctx.out.info('');
+        ctx.out.info(`  rpf forge (preview): ${server.enterUrl}`);
+        ctx.out.info('  This link opens Forge on this machine only. Ctrl+C to stop.');
+    }
+    if (o.open !== false) openBrowser(server.enterUrl);
+    runState.keepRunning = true;
+    const stop = async () => {
+        await server.close();
+        process.exit(0);
+    };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+}
+
+export function registerForge(program: Command, run: Run): void {
+    const cmd = program
+        .command('forge [dir]')
+        .description('Open Forge, the local agent workspace for React Portal projects, in your browser (preview)')
+        .option('--port <n>', 'listen on this port (default: the last one used, else a free one)')
+        .option('--no-open', 'print the link instead of opening the browser')
+        .option('--new-key', 'rotate the local run key (browsers that entered before must use the new link)');
+    cmd.action(run((ctx) => forge(ctx, cmd.args[0], cmd.opts())));
+}

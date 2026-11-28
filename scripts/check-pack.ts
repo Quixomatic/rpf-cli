@@ -46,9 +46,41 @@ const SKILL_FILE = /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$
 // The dev host's build (rpf dev): JS chunks, their license notes, the kit's CSS deps and two JSON manifests.
 const DEV_HOST_FILE =
     /^assets\/dev-host\/(boot\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
+// Forge's build (rpf forge): the server bundle, the client (index.html, hashed assets, favicon) and its notices.
+const FORGE_FILE =
+    /^assets\/forge-app\/(server\.mjs|THIRD_PARTY_NOTICES\.txt|app\/(index\.html|favicon\.svg|assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)))$/;
 for (const f of files) {
-    if (!DEV_HOST_FILE.test(f)) console.log('  ' + f);
-    if (!ALLOWED.has(f) && !SKILL_FILE.test(f) && !DEV_HOST_FILE.test(f)) fail(`unexpected file in the package: ${f}`);
+    if (!DEV_HOST_FILE.test(f) && !FORGE_FILE.test(f)) console.log('  ' + f);
+    if (!ALLOWED.has(f) && !SKILL_FILE.test(f) && !DEV_HOST_FILE.test(f) && !FORGE_FILE.test(f))
+        fail(`unexpected file in the package: ${f}`);
+}
+const forgeFiles = files.filter((f) => FORGE_FILE.test(f));
+console.log(`  assets/forge-app: ${forgeFiles.length} files`);
+for (const want of [
+    'assets/forge-app/server.mjs',
+    'assets/forge-app/app/index.html',
+    'assets/forge-app/THIRD_PARTY_NOTICES.txt',
+])
+    if (!files.includes(want)) fail('missing from the package: ' + want);
+// Forge may carry the host kit's logo and nothing else of the app; no internal references either. And no reference
+// UI's names or brand: Forge is written fresh (design §1a), so its build must not name the product it mirrors.
+const FORGE_MARKERS: [RegExp, string][] = [
+    [/GlideRecord|@servicenow\/glide|@servicenow\/sdk/, 'ServiceNow server code'],
+    [
+        /portal-host[\/]src[\/](runtime|portal|portal-host|studio)[\/]|instance-init-core|portal-router/,
+        'the host runtime',
+    ],
+    [/seed-template|seedPortal\(/, 'the demo seed'],
+    [/RP_PASSWORD=\S|james\.freund|dev189813/, 'local settings'],
+    [/\.plans\/|\bsaleswon\b|\bx_saw_|TurboForge[\\/]react-portal/i, 'internal references'],
+    [/\bt3[ ._-]?code\b|\bt3\.gg\b|\bt3tools\b|pingdotgg/i, 'the reference UI’s name or brand'],
+];
+for (const f of forgeFiles.filter((x) => /\.(mjs|js|html|css)$/.test(x))) {
+    const text = readFileSync(join(ROOT, f), 'utf8');
+    for (const [re, what] of FORGE_MARKERS) {
+        const m = text.match(re);
+        if (m) fail(`${f} contains ${what}: "${m[0]}"`);
+    }
 }
 const devHostFiles = files.filter((f) => DEV_HOST_FILE.test(f));
 console.log(`  assets/dev-host: ${devHostFiles.length} files`);
@@ -57,7 +89,7 @@ for (const want of ['assets/dev-host/boot.js', 'assets/dev-host/THIRD_PARTY_NOTI
 // The dev host may contain the host KIT (James, 2026-11-27) and nothing else of the app: no host runtime / portal /
 // studio modules, no server code, no seed, no secrets.
 const DEV_HOST_MARKERS: [RegExp, string][] = [
-    [/GlideRecord|@servicenow\/glide|@servicenow\/sdk/, 'ServiceNow server code'],
+    [/\bGlideRecord\b|@servicenow\/glide|@servicenow\/sdk/, 'ServiceNow server code'],
     [
         /portal-host[\/]src[\/](runtime|portal|portal-host|studio)[\/]|instance-init-core|portal-router/,
         'the host runtime',

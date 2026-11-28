@@ -34,6 +34,17 @@ cpSync(join(DEV_HOST, 'dist'), join(ROOT, 'assets', 'dev-host'), {
     filter: (src) => !src.endsWith('.map'),
 });
 
+// Forge (`rpf forge`): packages/forge-app builds its client and its server bundle (third-party code bundled in, with
+// THIRD_PARTY_NOTICES.txt); copied into assets/forge-app. The server module loads only when `rpf forge` runs.
+const FORGE_APP = resolve(ROOT, '..', 'forge-app');
+const fa = spawnSync(process.execPath, ['run', join(FORGE_APP, 'scripts', 'build.ts')], { stdio: 'inherit' });
+if (fa.status !== 0) process.exit(1);
+rmSync(join(ROOT, 'assets', 'forge-app'), { recursive: true, force: true });
+cpSync(join(FORGE_APP, 'dist'), join(ROOT, 'assets', 'forge-app'), {
+    recursive: true,
+    filter: (src) => !src.endsWith('.map'),
+});
+
 const result = await Bun.build({
     entrypoints: [join(ROOT, 'src', 'cli.ts')],
     outdir: join(ROOT, 'dist'),
