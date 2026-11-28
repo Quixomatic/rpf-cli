@@ -10,7 +10,8 @@ import { readGuide } from '@quixomatic/forge-core/guides.ts';
 import { readProfiles, resolveConfig } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { configProblem } from '@quixomatic/forge-core/config.ts';
 import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { startDevServer } from '@quixomatic/forge-core/dev/server.ts';
+import { startDevServer, type BrowserWrite } from '@quixomatic/forge-core/dev/server.ts';
+import { findBrowser } from '@quixomatic/forge-core/dev/agent.ts';
 import { assetsDir as devHostAssets } from './dev.ts';
 import { CliError, EXIT } from '../out.ts';
 import { runState, type Ctx } from '../context.ts';
@@ -85,6 +86,7 @@ export function makeForgeCore() {
                 instances: states.map((s) => s.url),
             };
         },
+        findBrowser: () => findBrowser(),
         profileFor: (dir: string) => {
             try {
                 return (
@@ -95,7 +97,11 @@ export function makeForgeCore() {
                 return '';
             }
         },
-        startDevServer: async (dir: string, log: (line: string) => void, extra?: { frameAncestors?: string[] }) => {
+        startDevServer: async (
+            dir: string,
+            log: (line: string) => void,
+            extra?: { frameAncestors?: string[]; onBrowserWrite?: (w: BrowserWrite) => Promise<boolean | null> }
+        ) => {
             const r = resolveConfig({ dir, profiles: readProfiles() }, { clientVersion: `rpforge/${VERSION}` });
             const problem = configProblem(r.config);
             if (problem) {
@@ -110,6 +116,7 @@ export function makeForgeCore() {
                 assetsDir: devHostAssets(),
                 log,
                 frameAncestors: extra?.frameAncestors,
+                onBrowserWrite: extra?.onBrowserWrite,
             });
         },
         mcpCommand: () =>
