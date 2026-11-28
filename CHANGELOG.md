@@ -3,6 +3,17 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
+## 0.3.1 (2026-11-28)
+
+### Fixed
+
+- **`rpf forge` new-project wizard crashed on the portal step against a real instance** (React error #31). The
+  instance sends each portal's app as an object; the wizard was built against its development mock. Every wizard read
+  is now normalized in one place on Forge's server, the mock answers in the real shapes, and a test runs the wizard's
+  data layer against a fake instance serving them.
+- The wizard no longer offers a new update set in React Portal itself (the instance refuses it), the Pull review shows
+  the update set's name, and React Portal's ownership warning is no longer shown twice.
+
 ## 0.3.0 (2026-11-28)
 
 Needs Node 24+. Adds `rpf forge`, a local AI builder for workspaces, plus fixes found by real use.
