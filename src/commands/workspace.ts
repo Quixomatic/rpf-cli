@@ -107,7 +107,7 @@ export function prettierConfigFor(dir: string): string {
 }
 
 /** Point the engine at this run's folders: new workspaces in `base`, Prettier from `styleFrom`'s nearest config. */
-function configure(base: string, styleFrom: string): void {
+export function configure(base: string, styleFrom: string): void {
     configureWorkspace({
         repo: '',
         apps: base,

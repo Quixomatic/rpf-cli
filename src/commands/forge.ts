@@ -13,6 +13,12 @@ import { ForgeClient } from '@quixomatic/forge-core/client.ts';
 import { startDevServer, type BrowserWrite } from '@quixomatic/forge-core/dev/server.ts';
 import { findBrowser } from '@quixomatic/forge-core/dev/agent.ts';
 import { assetsDir as devHostAssets } from './dev.ts';
+import { configure as configureEngine } from './workspace.ts';
+import { status as engineStatus } from '@quixomatic/forge-core/workspace/status.ts';
+import { check as engineCheck } from '@quixomatic/forge-core/workspace/check.ts';
+import { push as enginePush } from '@quixomatic/forge-core/workspace/push.ts';
+import { resolveEntries, type ResolveAction } from '@quixomatic/forge-core/workspace/resolve.ts';
+import { diff as engineDiff } from '@quixomatic/forge-core/workspace/diff.ts';
 import { CliError, EXIT } from '../out.ts';
 import { runState, type Ctx } from '../context.ts';
 import { VERSION } from '../version.ts';
@@ -87,6 +93,44 @@ export function makeForgeCore() {
             };
         },
         findBrowser: () => findBrowser(),
+        // The workspace engine for Forge's buttons (status, check, the push dialog, resolve): the same functions and
+        // result objects as `rpf status / check / push / resolve --json`, with the profile the workspace resolves to.
+        workspace: {
+            status: async (dir: string) => {
+                const client = workspaceClient(dir);
+                configureEngine(dirname(dir), dir);
+                return engineStatus(client, { workspace: dir });
+            },
+            check: async (dir: string) => {
+                const client = workspaceClient(dir);
+                configureEngine(dirname(dir), dir);
+                return engineCheck(client, {
+                    workspace: dir,
+                    force: false,
+                    tsc: false,
+                    updateSet: true,
+                    removeFiles: [],
+                });
+            },
+            push: async (
+                dir: string,
+                args: { dryRun: boolean; planHash?: string; force?: boolean; onProgress?: (p: any) => void }
+            ) => {
+                const client = workspaceClient(dir);
+                configureEngine(dirname(dir), dir);
+                return enginePush(client, { workspace: dir, ...args });
+            },
+            diff: async (dir: string, keys: string[]) => {
+                const client = workspaceClient(dir);
+                configureEngine(dirname(dir), dir);
+                return engineDiff(client, { workspace: dir, keys, against: 'auto' });
+            },
+            resolve: async (dir: string, keys: string[], action: string) => {
+                const client = workspaceClient(dir);
+                configureEngine(dirname(dir), dir);
+                return resolveEntries(client, { workspace: dir, keys, action: action as ResolveAction });
+            },
+        },
         profileFor: (dir: string) => {
             try {
                 return (
@@ -125,6 +169,21 @@ export function makeForgeCore() {
                 : { command: process.execPath, args: [resolve(here, 'cli.mjs'), 'mcp'] },
         agentGuide: () => readGuide('react-portal/SKILL.md') || '',
     };
+}
+
+/**
+ * A Forge API client for a workspace, with the profile its instance resolves to.
+ * @throws with `code: 'no_profile'` when no profile matches
+ */
+function workspaceClient(dir: string): ForgeClient {
+    const r = resolveConfig({ dir, profiles: readProfiles() }, { clientVersion: `rpforge/${VERSION}` });
+    const problem = configProblem(r.config);
+    if (problem) {
+        const e: any = new Error(problem);
+        e.code = 'no_profile';
+        throw e;
+    }
+    return new ForgeClient(r.config);
 }
 
 /** Opens a URL in the default browser. */
