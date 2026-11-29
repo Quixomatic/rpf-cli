@@ -51,7 +51,9 @@ async function guarded<T>(fn: () => T | Promise<T>): Promise<T> {
         return await fn();
     } catch (e) {
         if (e instanceof RefError) {
-            const input = ['bad_path', 'bad_url', 'bad_widths', 'bad_modes', 'bad_license', 'no_files'].includes(e.code);
+            const input = ['bad_path', 'bad_url', 'bad_widths', 'bad_modes', 'bad_license', 'no_files'].includes(
+                e.code
+            );
             throw new CliError(input ? EXIT.usage : EXIT.failed, e.code, e.message);
         }
         throw e;
@@ -79,7 +81,8 @@ function list(ctx: Ctx) {
     const refs = listRefs(dir);
     if (!ctx.out.o.json) {
         const k = ctx.out.c;
-        if (!refs.length) ctx.out.line(k.dim(`No references in ${resolve(dir, 'references')} yet (rpf refs add / capture)`));
+        if (!refs.length)
+            ctx.out.line(k.dim(`No references in ${resolve(dir, 'references')} yet (rpf refs add / capture)`));
         for (const r of refs)
             ctx.out.line(
                 `${k.bold(r.id)}  ${r.title}  ${k.dim(
@@ -99,7 +102,13 @@ async function add(ctx: Ctx, files: string[], o: Record<string, string | undefin
     const dir = refsHome(ctx);
     const ref = await guarded(() =>
         o.link
-            ? linkFolder(dir, { path: resolve(o.link!), title: o.title, id: o.id, license: license(o.license), notes: o.notes })
+            ? linkFolder(dir, {
+                  path: resolve(o.link!),
+                  title: o.title,
+                  id: o.id,
+                  license: license(o.license),
+                  notes: o.notes,
+              })
             : (() => {
                   if (!files.length) throw usage('Name the files to add, or --link <folder>');
                   return addFiles(dir, {
@@ -120,18 +129,32 @@ async function add(ctx: Ctx, files: string[], o: Record<string, string | undefin
 /** `rpf refs capture <url>`. */
 async function capture(ctx: Ctx, url: string, o: Record<string, any>) {
     const dir = refsHome(ctx);
-    const modes = o.modes ? (String(o.modes).split(',').map((m) => m.trim()) as CaptureMode[]) : undefined;
+    const modes = o.modes
+        ? (String(o.modes)
+              .split(',')
+              .map((m) => m.trim()) as CaptureMode[])
+        : undefined;
     let client: ForgeClient | null = null;
     if (o.instance) client = new ForgeClient(resolveFor(ctx).config);
     const ref = await guarded(() =>
         captureReference(
             dir,
-            { url, widths: numbers(o.widths), modes, instance: !!o.instance, id: o.id, title: o.title, license: license(o.license) },
+            {
+                url,
+                widths: numbers(o.widths),
+                modes,
+                instance: !!o.instance,
+                id: o.id,
+                title: o.title,
+                license: license(o.license),
+            },
             { client, log: (l) => !ctx.out.o.json && !ctx.out.o.quiet && ctx.out.line(ctx.out.c.dim(l)) }
         )
     );
     if (!ctx.out.o.json)
-        ctx.out.line(`${ctx.out.c.green('captured')} ${ref.id} ${ctx.out.c.dim(`→ references/${ref.id}/ (${ref.files.join(', ')})`)}`);
+        ctx.out.line(
+            `${ctx.out.c.green('captured')} ${ref.id} ${ctx.out.c.dim(`→ references/${ref.id}/ (${ref.files.join(', ')})`)}`
+        );
     ctx.out.result('refs capture', { ref });
 }
 
@@ -152,7 +175,11 @@ async function show(ctx: Ctx, id: string, file: string | undefined, o: { from?: 
         return;
     }
     const read = await guarded(() =>
-        readRefFile(dir, id, { path: file, from: o.from ? Number(o.from) : undefined, to: o.to ? Number(o.to) : undefined })
+        readRefFile(dir, id, {
+            path: file,
+            from: o.from ? Number(o.from) : undefined,
+            to: o.to ? Number(o.to) : undefined,
+        })
     );
     if (!ctx.out.o.json) {
         const k = ctx.out.c;
@@ -164,10 +191,13 @@ async function show(ctx: Ctx, id: string, file: string | undefined, o: { from?: 
             if (ref.description) ctx.out.line(k.dim(`description: ${ref.description}`));
             ctx.out.line(k.dim(licenseNote(ref.license)));
         }
-        if (read.kind === 'folder') for (const e of read.entries) ctx.out.line(`  ${e.path}${e.bytes !== undefined ? k.dim(`  ${e.bytes}`) : ''}`);
+        if (read.kind === 'folder')
+            for (const e of read.entries)
+                ctx.out.line(`  ${e.path}${e.bytes !== undefined ? k.dim(`  ${e.bytes}`) : ''}`);
         else if (read.kind === 'text') {
             ctx.out.line(read.content);
-            if (read.to < read.totalLines) ctx.out.line(k.dim(`… lines ${read.from}-${read.to} of ${read.totalLines} (--from ${read.to + 1})`));
+            if (read.to < read.totalLines)
+                ctx.out.line(k.dim(`… lines ${read.from}-${read.to} of ${read.totalLines} (--from ${read.to + 1})`));
         } else ctx.out.line(k.dim(`${read.path}: ${read.hint}`));
     }
     ctx.out.result('refs show', { ref, read });
@@ -175,7 +205,9 @@ async function show(ctx: Ctx, id: string, file: string | undefined, o: { from?: 
 
 /** `rpf refs set <id>`: title, license, notes. */
 async function set(ctx: Ctx, id: string, o: Record<string, string | undefined>) {
-    const ref = await guarded(() => updateRef(refsHome(ctx), id, { title: o.title, license: license(o.license), notes: o.notes }));
+    const ref = await guarded(() =>
+        updateRef(refsHome(ctx), id, { title: o.title, license: license(o.license), notes: o.notes })
+    );
     if (!ctx.out.o.json) ctx.out.line(`${ctx.out.c.green('updated')} ${ref.id} ${ctx.out.c.dim(`(${ref.license})`)}`);
     ctx.out.result('refs set', { ref });
 }
@@ -198,7 +230,9 @@ export function registerRefs(program: Command, run: Run): void {
     const refs = program
         .command('refs')
         .description('Design references in references/ (gitignored, never pushed): list, add, capture, show');
-    refs.command('list').description('The references: id, title, kind, license').action(run((ctx) => list(ctx)));
+    refs.command('list')
+        .description('The references: id, title, kind, license')
+        .action(run((ctx) => list(ctx)));
     const addCmd = refs
         .command('add')
         .argument('[files...]', 'files to copy into a new reference (images make an image reference)')
