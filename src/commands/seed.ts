@@ -20,6 +20,7 @@ import {
     type PackInventory,
 } from '@quixomatic/forge-core/workspace/seed.ts';
 import { SLUG, defaultUpdateSetName } from '@quixomatic/forge-core/create/init.ts';
+import { confirmCreatePlan, dryRunCreatePortal } from '@quixomatic/forge-core/create/plan-create.ts';
 import { CliError, EXIT, usage } from '../out.ts';
 import { resolveFor, type Ctx } from '../context.ts';
 import { answered } from './auth.ts';
@@ -332,7 +333,6 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
         okc(`${plural(inv.dependencies.length, 'component')} the pack uses exist with a build`);
 
     /* ---- the plan ---- */
-    const previewSet = setRef || (sets.find((s) => s.isDefault) || sets[0] || {}).id || '';
     let setPlan: any = null;
     let createPlan: any = {};
     const createBody: Record<string, unknown> = {
@@ -343,25 +343,26 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
     };
     const blocked = checks.some((c) => c.level === 'fail');
     if (!blocked) {
-        if (!previewSet)
-            throw new CliError(
-                EXIT.failed,
-                'no_update_set',
-                `${app.scope} has no in-progress update set to plan against`
-            );
         if (createSet)
             setPlan = await step(ctx, 'Planning the update set', () =>
                 client.post('/write/create_update_set', { app: app.id, name: setName, dryRun: true })
             );
-        const dry: any = await step(ctx, `Planning the draft ${slug} on ${instance}`, () =>
-            client.post('/write/create_portal', { ...createBody, updateSet: previewSet, dryRun: true })
+        // A brand-new app has no in-progress set to preview against: plan without one (create/plan-create.ts).
+        const planned = await step(ctx, `Planning the draft ${slug} on ${instance}`, () =>
+            dryRunCreatePortal(client, {
+                app,
+                sets,
+                setRef: createSet ? '' : setRef,
+                newSetName: setName,
+                apps,
+                body: createBody,
+            }).catch((e) => {
+                if ((e as any).code === 'no_update_set')
+                    throw new CliError(EXIT.failed, 'no_update_set', (e as Error).message);
+                throw e;
+            })
         );
-        createPlan = dry.plan || {};
-        // Planned against an existing set while the new one doesn't exist yet: name the set the create will use.
-        if (createSet && Array.isArray(createPlan.warnings))
-            createPlan.warnings = createPlan.warnings.map((w: string) =>
-                /^Created in /.test(w) ? w.replace(/update set "[^"]*"/, `the new update set "${setName}"`) : w
-            );
+        createPlan = planned.plan;
     }
     const target = { slug, name, app: app.scope, updateSet: setName };
     const edits = await retargetPreview(pack, target);
@@ -501,13 +502,22 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
         setRef = createdSet.id;
     }
     const requestId = o.requestId || randomUUID();
+    // A provisional plan (made before the set existed) is planned again against the new set and compared first.
+    const createHash = await confirmCreatePlan(client, {
+        planHash: String(createPlan.hash || ''),
+        app,
+        setRef,
+        body: createBody,
+    }).catch((e) => {
+        throw new CliError(EXIT.failed, String((e as any).code || 'plan_changed'), (e as Error).message);
+    });
     const real: any = await step(ctx, `Creating the draft ${slug}`, () =>
         client.post('/write/create_portal', {
             ...createBody,
             updateSet: setRef,
             dryRun: false,
             requestId,
-            planHash: createPlan.hash,
+            planHash: createHash,
         })
     );
     const created = real.result || {};

@@ -19,6 +19,7 @@ import {
     slugFromName,
     type InitAnswers,
 } from '@quixomatic/forge-core/create/init.ts';
+import { confirmCreatePlan, dryRunCreatePortal } from '@quixomatic/forge-core/create/plan-create.ts';
 import { prettierConfigFor } from './workspace.ts';
 import { nearestProject, syncSkills } from './skills.ts';
 import { VERSION } from '../version.ts';
@@ -281,22 +282,26 @@ export function makeCreate() {
             const app = apps.find((x) => x.scope === a.app || x.id === a.app);
             if (!app) throw refusal('bad_answers', `${a.app} is not an application you can author in on ${instance}`);
             const set = await resolveSet(client, app.id, a.updateSet);
-            const previewSet = set.ref || (set.sets.find((s: any) => s.isDefault) || set.sets[0] || {}).id || '';
-            if (!previewSet)
-                throw refusal('no_update_set', `${app.scope} has no in-progress update set to plan against`);
             const setPlan: any = set.isNew
                 ? await client.post('/write/create_update_set', { app: app.id, name: set.name, dryRun: true })
                 : null;
             const { tokens, contrast } = await brandTokens(a.theme || {});
-            const dry: any = await client.post(
-                '/write/create_portal',
-                createRequest(a, { tokens, updateSetRef: previewSet, dryRun: true })
-            );
-            const plan = dry.plan || {};
-            if (set.isNew && Array.isArray(plan.warnings))
-                plan.warnings = plan.warnings.map((w: string) =>
-                    /^Created in /.test(w) ? w.replace(/update set "[^"]*"/, `the new update set "${set.name}"`) : w
-                );
+            // A brand-new app has no in-progress set to preview against: dryRunCreatePortal plans without one.
+            let planned;
+            try {
+                planned = await dryRunCreatePortal(client, {
+                    app,
+                    sets: set.sets,
+                    setRef: set.ref,
+                    newSetName: set.name,
+                    apps,
+                    body: createRequest(a, { tokens, updateSetRef: '', dryRun: true }) as Record<string, unknown>,
+                });
+            } catch (e) {
+                if ((e as any).code === 'no_update_set') throw refusal('no_update_set', (e as Error).message);
+                throw e;
+            }
+            const plan = planned.plan;
             const local = [`pull ${a.slug || slugFromName(a.name || '')} into ${o.folder}`];
             if (o.extras.prettierrc) local.push('write .prettierrc.json');
             if (o.extras.gitignore) local.push('write .gitignore');
@@ -333,6 +338,7 @@ export function makeCreate() {
             let setRef = set.ref;
             let createdSet: any = null;
             if (!setRef) {
+                // A provisional plan (no set to preview against) is made again once the set exists: check before it.
                 step(`Creating the update set "${set.name}"`);
                 const made: any = await client.post('/write/create_update_set', {
                     app: app.id,
@@ -345,6 +351,17 @@ export function makeCreate() {
             }
             const slug = a.slug || slugFromName(a.name || '');
             const { tokens } = await brandTokens(a.theme || {});
+            let planHash = o.planHash;
+            try {
+                planHash = await confirmCreatePlan(client, {
+                    planHash: o.planHash,
+                    app,
+                    setRef,
+                    body: createRequest(a, { tokens, updateSetRef: setRef, dryRun: true }) as Record<string, unknown>,
+                });
+            } catch (e) {
+                throw refusal(String((e as any).code || 'plan_changed'), (e as Error).message);
+            }
             step(`Creating ${slug} on ${instance}`);
             const real: any = await client.post(
                 '/write/create_portal',
@@ -353,7 +370,7 @@ export function makeCreate() {
                     updateSetRef: setRef,
                     dryRun: false,
                     requestId: o.requestId || randomUUID(),
-                    planHash: o.planHash,
+                    planHash,
                 })
             );
             const created = real.result || {};

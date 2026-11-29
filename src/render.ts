@@ -221,10 +221,17 @@ export function renderPlan(out: Out, r: any): void {
     if (r.pending) out.line(c.yellow(`  finishes an interrupted push: ${JSON.stringify(r.pending)}`));
 }
 
+/**
+ * Prints a workspace_check report: ok, problems, warnings (they don't affect ok), local checks, compiles, the push
+ * dry run and the update set coverage.
+ * @param out the output
+ * @param r the check result
+ */
 export function renderCheck(out: Out, r: any): void {
     const c = out.c;
     out.line(`${r.ok ? c.green('ok') : c.red('not ok')}  ${r.portal ? r.portal.slug : ''} ${c.dim(rel(r.dir || ''))}`);
     for (const p of r.problems || []) out.line(c.red(`  ✗ ${cliText(p)}`));
+    for (const w of r.warnings || []) out.line(c.yellow(`  ! ${cliText(w)}`));
     const l = r.local || {};
     if (l.prettier)
         out.line(

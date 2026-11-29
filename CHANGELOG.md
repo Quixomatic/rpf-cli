@@ -5,6 +5,25 @@ level (`rpf doctor`), not the version number.
 
 ## Unreleased
 
+### Added
+
+- **Queue and steer (T3's).** While a turn runs, Enter steers and Ctrl/Cmd+Enter queues (switchable in Settings →
+  Follow-up behavior). Queued messages show as dashed bubbles with Send now / Edit / Remove and go one per turn end.
+  BYOK runs steer by interrupt and restart; Claude chats queue for now.
+- **Approvals say what they do:** the command or tool and its arguments, what it writes or runs and where. Workspace
+  tools ask as local changes ("the instance is untouched until a push"), not instance writes.
+- **Floating agent preview (T3's mini player):** when the agent opens a page and the Agent tab isn't showing, a small
+  preview appears over the chat; your right panel is never switched. The agent cursor glides before each click like T3's.
+- **`dev_open { params }`** opens a record route (`{ table, sysId }` → `/table/<t>/sys-id/<id>`); a `?a=b` suffix on the
+  route becomes params.
+- **`dev_status` reports the instance's server-script preview** (available, property, reason), read fresh.
+- **Plan checks:** parity items need evidence (look and content items a screenshot or compare result; a ticked box with
+  no check line is unverified), coverage warnings (too few items, missing desktop/phone widths, dark mode), query warnings
+  (`query_generic`, `query_unrelated`, `page_data_prose`, `query_in_prose`), `query_scope_fenced` as a warning for
+  cross-scope tables, and `component_not_in_plan` for new components no plan lists (`rpf plan check`, `plan_check_file`,
+  `workspace_check` warnings, the plan card).
+- **`rpf refs capture --full-page`** (`fullPage` in `ref_capture`).
+
 ### Changed
 
 - **Right-panel tabs work like T3's.** When tabs overflow, "Scroll tabs left/right" buttons appear (about 75% of the
@@ -16,6 +35,31 @@ level (`rpf doctor`), not the version number.
 
 ### Fixed
 
+- **The agent browser can't hang any more.** A record-form page in `rpf dev` registered a "Leave site?" guard, and after
+  a real click any navigation opened that dialog and froze the page; nothing answered dialogs and no call had a timeout,
+  so dev_screenshot waited 13 minutes. The dev host no longer adds the guard (production never had one), the agent
+  browser answers dialogs (leave and alert accepted, confirm and prompt dismissed, each logged), every protocol call has a
+  deadline ("The page is blocked or not answering"), and waitIdle and screenshots wait for navigations to land.
+- **Staged server scripts run.** Keyless placements had local ids with `#`, which the instance rejected and skipped
+  silently, so staged on-load scripts never ran (no greeting name, profile stuck loading, empty catalog). Ids travel
+  under an alias (`#` → `~h`), anything the instance skips is an explicit error, and keyless placements match their
+  pushed sys_ids again.
+- **Preview reports failed widgets.** Failed or skipped server runs show in the dock, dev_open and dev_screenshot
+  problems, instead of "200, no problems".
+- **Stuck tool calls are visible:** running tool calls are saved within 2 s with a start time.
+- **Stale tab title in `rpf dev`** after a full page load.
+- **Usage is right.** A resumed Claude session recorded its whole running cost as one turn (Run A's "$10.35 phase"); turns
+  now record their own cost, stopped turns are recorded (cost estimated, marked), and subscription chats show the
+  API-equivalent cost with "~".
+- **Review opens on one click** (the file editor is preloaded; lazy tabs show "Opening…"), and "Changed since approval"
+  shows once.
+- **Widgets keep their files.** The anatomy, scaffold result and scaffold_component say a widget keeps its server.js and
+  serverMode even when unused; the push dialog no longer flags empty or placeholder server scripts.
+- **Wizard:** "A new set" works for a newly installed app (plans without a set, or provisionally, then re-checks after
+  creating the set); the set list refreshes and the new set is preselected; the app picker prefers the open project's
+  app; the default template is listed once; "7 pages"; Escape leaves the field first, then asks before discarding.
+- **`rpf refs capture`** refuses Git Bash-converted paths (with the `MSYS_NO_PATHCONV=1` hint) and fails 404 / "Page not
+  found" captures instead of saving them.
 - **Phases no longer stall on links to later pages.** Auto-continue paused whenever `workspace_check` failed, even when
   the only problem was a menu item pointing at a page a later phase creates. The gate (`checkGate` in forge-core
   `plans.ts`) now treats a missing `page:` reference as expected when a later, unfinished phase of the plan mentions that

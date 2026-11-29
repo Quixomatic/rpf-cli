@@ -31,7 +31,8 @@ import { currentWorkspace } from './workspace.ts';
  *   rpf refs list [--json]
  *   rpf refs add <files…> [--title t] [--id id] [--into id] [--license study-only|own|permissive] [--notes text]
  *   rpf refs add --link <folder> [--title t] [--license …]
- *   rpf refs capture <url> [--widths 1440,390] [--modes light,dark] [--of-instance] [--id id] [--title t]
+ *   rpf refs capture <url> [--widths 1440,390] [--modes light,dark] [--of-instance] [--full-page] [--id id] [--title t]
+ *       (Git Bash: MSYS_NO_PATHCONV=1, or /esc arrives as C:/Program Files/Git/esc and is refused)
  *   rpf refs show <id> [file] [--from n] [--to n]
  *   rpf refs set <id> [--title t] [--license …] [--notes text]
  *   rpf refs remove <id>
@@ -160,6 +161,7 @@ async function capture(ctx: Ctx, url: string, o: Record<string, any>) {
                 id: o.id,
                 title: o.title,
                 license: license(o.license),
+                fullPage: !!o.fullPage,
             },
             { client, log: (l) => !ctx.out.o.json && !ctx.out.o.quiet && ctx.out.line(ctx.out.c.dim(l)) }
         )
@@ -367,7 +369,11 @@ export function registerRefs(program: Command, run: Run): void {
         .option('--of-instance', "a page of the workspace's instance, with the profile's UI session (read-only)")
         .option('--id <id>', 'a wanted id; an existing capture with it is captured again')
         .option('--title <title>', 'the title')
-        .option('--license <license>', `${REF_LICENSES.join(' | ')} (default study-only)`);
+        .option('--license <license>', `${REF_LICENSES.join(' | ')} (default study-only)`)
+        .option(
+            '--full-page',
+            'the whole page, also when it scrolls inside a container (app shells such as /esc); default: the viewport plus what the document scrolls'
+        );
     cap.action(run((ctx) => capture(ctx, cap.processedArgs[0], cap.opts())));
     const showCmd = refs
         .command('show')

@@ -71,6 +71,8 @@ ok(
 let legacy = false;
 /** An instance without the component-workspaces feature (older React Portal). */
 let noComponents = false;
+/** A newly installed app: no in-progress update set to preview the create against. */
+let noSets = false;
 const posts: { path: string; body: any }[] = [];
 const snapshots: Record<string, string>[] = [];
 const sets = [
@@ -114,7 +116,7 @@ const server = Bun.serve({
                     { id: 'd'.repeat(32), scope: 'x_312987_portal', name: 'React Portal', reactPortal: true },
                 ],
             });
-        if (path === '/update-sets') return respond({ app: { scope: 'x_hr' }, sets });
+        if (path === '/update-sets') return respond({ app: { scope: 'x_hr' }, sets: noSets ? [] : sets });
         if (path === '/portals/slug-available') {
             const slug = u.searchParams.get('slug');
             return respond(
@@ -377,6 +379,22 @@ try {
             cp[0].body.updateSet === 'a'.repeat(32) &&
             cp[1].body.updateSet === '9'.repeat(32),
         { r, us, cp }
+    );
+
+    posts.length = 0;
+    noSets = true;
+    r = await cli(BASE.concat(['--new-update-set', '--no-pull', '--yes']));
+    noSets = false;
+    const cpNew = posts.filter((x) => x.path === '/write/create_portal');
+    ok(
+        'a brand-new app without sets: planned in the current app without a set, created in the new set',
+        r.code === 0 &&
+            cpNew.length === 2 &&
+            cpNew[0]!.body.updateSet === undefined &&
+            cpNew[0]!.body.app === 'x_hr' &&
+            cpNew[1]!.body.updateSet === '9'.repeat(32) &&
+            cpNew[1]!.body.planHash === 'abc123',
+        { r, cpNew }
     );
 
     r = await cli(BASE.concat(['--update-set', 'Default', '--slug', 'taken', '--no-pull']));
