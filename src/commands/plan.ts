@@ -2,8 +2,9 @@ import { resolve } from 'node:path';
 import type { Command } from 'commander';
 import { ForgeClient } from '@quixomatic/forge-core/client.ts';
 import { checkPlanFile } from '@quixomatic/forge-core/plans-check.ts';
-import { PLAN_FORMAT } from '@quixomatic/forge-core/plans.ts';
-import { EXIT } from '../out.ts';
+import { PLAN_FORMAT, ParityError } from '@quixomatic/forge-core/plans.ts';
+import { checkPlanItem } from '@quixomatic/forge-core/plans-parity.ts';
+import { CliError, EXIT } from '../out.ts';
 import { resolveFor, type Ctx } from '../context.ts';
 import { currentWorkspace } from './workspace.ts';
 
@@ -14,6 +15,11 @@ import { currentWorkspace } from './workspace.ts';
  * as you). `--offline` skips the instance (those checks become warnings). Exit code 1 while errors remain.
  *
  *   rpf plan check .plans/hr-portal.md [--json] [--offline]
+ *
+ * `rpf plan item <item> <status>` (§9.4): records a parity checklist result in the plan file, as the MCP's plan_check
+ * and Forge's Compare tab do (a look item passes only with evidence: a compare id from `rpf refs compare`).
+ *
+ *   rpf plan item C1 pass --evidence cmp-20261128101500-ab12cd --note "header matches" [--plan .plans/hr.md]
  */
 
 type Run = (fn: (ctx: Ctx) => Promise<void> | void) => (...a: any[]) => Promise<void>;
@@ -60,6 +66,46 @@ async function planCheck(ctx: Ctx, file: string, o: { offline?: boolean }) {
     if (!r.ok) process.exitCode = EXIT.failed;
 }
 
+/** `rpf plan item <item> <status>`: the parity result recorded in the plan file. */
+async function planItem(
+    ctx: Ctx,
+    item: string,
+    status: string,
+    o: { evidence?: string; note?: string; plan?: string }
+) {
+    const dir = currentWorkspace(ctx) || resolve(ctx.opts.dir || process.cwd());
+    if (!['pass', 'fail', 'n/a'].includes(status))
+        throw new CliError(EXIT.usage, 'bad_status', 'status is pass, fail or n/a');
+    let r;
+    try {
+        r = checkPlanItem(dir, {
+            item,
+            status: status as 'pass' | 'fail' | 'n/a',
+            evidence: o.evidence,
+            note: o.note || '',
+            plan: o.plan,
+        });
+    } catch (e) {
+        if (e instanceof ParityError)
+            throw new CliError(e.code === 'bad_status' ? EXIT.usage : EXIT.failed, e.code, e.message);
+        throw e;
+    }
+    if (!ctx.out.o.json) {
+        const k = ctx.out.c;
+        const mark = r.status === 'pass' ? k.green('pass') : r.status === 'fail' ? k.red('fail') : k.dim('n/a');
+        ctx.out.line(`${r.item} ${mark} ${k.dim(`${r.kind} · ${r.path}${r.evidence ? ` · ${r.evidence}` : ''}`)}`);
+        for (const w of r.warnings) ctx.out.line(k.yellow(w));
+        ctx.out.line(
+            r.gate.blocking.length
+                ? k.dim(
+                      `phase ${r.gate.phase || '-'} still waits on ${r.gate.blocking.map((b) => `${b.id} (${b.status})`).join(', ')}`
+                  )
+                : k.dim(`phase ${r.gate.phase || '-'}: every parity item passed`)
+        );
+    }
+    ctx.out.result('plan item', { ...r });
+}
+
 /**
  * Registers `rpf plan`.
  * @param program the command tree
@@ -68,7 +114,7 @@ async function planCheck(ctx: Ctx, file: string, o: { offline?: boolean }) {
 export function registerPlan(program: Command, run: Run): void {
     const plan = program
         .command('plan')
-        .description('Plans in .plans/: check one the way Forge does before Approve')
+        .description('Plans in .plans/: check one the way Forge does before Approve, record parity results')
         .addHelpText('after', `\nThe plan format:\n${PLAN_FORMAT.replace(/`/g, '')}\n`);
     const check = plan
         .command('check')
@@ -78,4 +124,15 @@ export function registerPlan(program: Command, run: Run): void {
         )
         .option('--offline', 'skip the instance (pattern ids and queries become warnings)');
     check.action(run((ctx) => planCheck(ctx, check.processedArgs[0], check.opts())));
+    const item = plan
+        .command('item')
+        .argument('<item>', 'the parity item id, e.g. C1')
+        .argument('<status>', 'pass, fail or n/a')
+        .description(
+            "Record a parity checklist result in the plan file: ticks the item and writes a '> check:' line (a look item passes only with --evidence: a compare id, a kept screenshot id or an image path)"
+        )
+        .option('--evidence <id>', 'a compare id (rpf refs compare), a kept screenshot id or an image path')
+        .option('--note <text>', 'what you compared and what you saw (required)')
+        .option('--plan <file>', 'the plan file (default: the newest plan with this item)');
+    item.action(run((ctx) => planItem(ctx, item.processedArgs[0], item.processedArgs[1], item.opts())));
 }

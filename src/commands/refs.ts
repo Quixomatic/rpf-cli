@@ -16,6 +16,10 @@ import {
     type RefLicense,
 } from '@quixomatic/forge-core/refs/refs.ts';
 import { captureReference, type CaptureMode } from '@quixomatic/forge-core/refs/capture.ts';
+import { compareReference, type CompareKind } from '@quixomatic/forge-core/compare/compare.ts';
+import { compareDir } from '@quixomatic/forge-core/compare/evidence.ts';
+import { referenceFacts } from '@quixomatic/forge-core/compare/source.ts';
+import { closeAgentBrowsers } from '@quixomatic/forge-core/dev/agent.ts';
 import { CliError, EXIT, usage } from '../out.ts';
 import { resolveFor, type Ctx } from '../context.ts';
 import { currentWorkspace } from './workspace.ts';
@@ -31,6 +35,8 @@ import { currentWorkspace } from './workspace.ts';
  *   rpf refs show <id> [file] [--from n] [--to n]
  *   rpf refs set <id> [--title t] [--license …] [--notes text]
  *   rpf refs remove <id>
+ *   rpf refs compare <id> [route] [--width n] [--dark] [--source | --styles | --pixels] [--region sel] [--headed]
+ *   rpf refs facts <id> [--fresh]
  *
  * Captures the user starts here run without asking (the approval row is for the agent's external captures in Forge).
  */
@@ -51,9 +57,15 @@ async function guarded<T>(fn: () => T | Promise<T>): Promise<T> {
         return await fn();
     } catch (e) {
         if (e instanceof RefError) {
-            const input = ['bad_path', 'bad_url', 'bad_widths', 'bad_modes', 'bad_license', 'no_files'].includes(
-                e.code
-            );
+            const input = [
+                'bad_path',
+                'bad_url',
+                'bad_widths',
+                'bad_modes',
+                'bad_license',
+                'no_files',
+                'bad_region',
+            ].includes(e.code);
             throw new CliError(input ? EXIT.usage : EXIT.failed, e.code, e.message);
         }
         throw e;
@@ -223,6 +235,103 @@ async function remove(ctx: Ctx, id: string) {
 }
 
 /**
+ * `rpf refs compare <id> [route]` (.plans/forge-portal-builder.md §9.3): the reference against a route of the
+ * workspace's running `rpf dev` page, in a headless agent browser page of its own: source facts first (file:line),
+ * then styles.json, then pixels with the composite. The result and its images stay in .forge/compare/<id>/.
+ */
+async function compare(ctx: Ctx, id: string, route: string | undefined, o: Record<string, any>) {
+    const dir = refsHome(ctx);
+    const picked = (['source', 'styles', 'pixels'] as const).filter((k) => o[k]);
+    if (picked.length > 1) throw usage('Pick one of --source, --styles, --pixels (or none for all layers)');
+    const kind: CompareKind = picked[0] || 'all';
+    try {
+        const r = await guarded(() =>
+            compareReference(
+                dir,
+                {
+                    ref: id,
+                    route: route || '',
+                    width: o.width ? Number(o.width) : undefined,
+                    mode: o.dark ? 'dark' : 'light',
+                    kind,
+                    region: o.region,
+                    file: o.file,
+                },
+                {
+                    browser: { headless: !o.headed, pageKey: 'compare' },
+                    log: (l) => !ctx.out.o.json && !ctx.out.o.quiet && ctx.out.line(ctx.out.c.dim(l)),
+                }
+            )
+        );
+        const folder = resolve(compareDir(dir), r.id);
+        if (!ctx.out.o.json) {
+            const k = ctx.out.c;
+            ctx.out.line(`${k.bold(r.id)} ${k.dim(`${r.ref} vs /${r.route} at ${r.width}px ${r.mode}`)}`);
+            for (const l of r.summary) ctx.out.line(l);
+            for (const n of r.notes) ctx.out.line(k.dim(n));
+            if (r.files.composite) ctx.out.line(k.dim(`images: ${folder}`));
+            ctx.out.line(k.dim(`record a parity item with: rpf plan item <id> pass --evidence ${r.id} --note "…"`));
+        }
+        ctx.out.result('refs compare', { ...r, folder });
+    } finally {
+        // The agent browser this command opened closes with it.
+        await closeAgentBrowsers();
+    }
+}
+
+/** `rpf refs facts <id>`: the values and structure read from a reference's source, with file:line. */
+async function facts(ctx: Ctx, id: string, o: { fresh?: boolean }) {
+    const f = await guarded(() => referenceFacts(refsHome(ctx), id, { fresh: !!o.fresh }));
+    if (!ctx.out.o.json) {
+        const k = ctx.out.c;
+        ctx.out.line(`${k.bold(id)} ${k.dim(`${f.files.length} files read${f.truncated ? ' (some skipped)' : ''}`)}`);
+        const at = (x: { file: string; line: number }) => k.dim(`${x.file}:${x.line}`);
+        const section = (title: string, rows: string[]) => {
+            if (!rows.length) return;
+            ctx.out.line(k.bold(title));
+            for (const r of rows.slice(0, 40)) ctx.out.line(`  ${r}`);
+            if (rows.length > 40) ctx.out.line(k.dim(`  … ${rows.length - 40} more (--json for all)`));
+        };
+        section(
+            'Tokens',
+            f.tokens.map((t) => `${t.name}: ${t.resolved || t.value}  ${at(t)}`)
+        );
+        section(
+            'Landmark rules',
+            f.rules.map(
+                (r) =>
+                    `${r.landmark} ${r.property}: ${r.resolved}${r.media ? k.dim(` @media ${r.media}`) : ''}  ${at(r)}`
+            )
+        );
+        section(
+            'Fonts',
+            f.fonts.map((x) => `${x.value}  ${at(x)}`)
+        );
+        section(
+            'Breakpoints',
+            f.breakpoints.map((x) => `${x.value}  ${at(x)}`)
+        );
+        section(
+            'Nav',
+            f.nav.map((x) => `${x.text}${x.detail ? ` → ${x.detail}` : ''}  ${at(x)}`)
+        );
+        section(
+            'Headings',
+            f.headings.map((x) => `h${x.detail} ${x.text}  ${at(x)}`)
+        );
+        section(
+            'Routes',
+            f.routes.map((x) => `${x.text}  ${at(x)}`)
+        );
+        section(
+            'Buttons',
+            f.copy.map((x) => `${x.text}  ${at(x)}`)
+        );
+    }
+    ctx.out.result('refs facts', { ...f });
+}
+
+/**
  * Registers `rpf refs`.
  * @param program the command tree
  * @param run the command wrapper
@@ -230,7 +339,9 @@ async function remove(ctx: Ctx, id: string) {
 export function registerRefs(program: Command, run: Run): void {
     const refs = program
         .command('refs')
-        .description('Design references in references/ (gitignored, never pushed): list, add, capture, show');
+        .description(
+            'Design references in references/ (gitignored, never pushed): list, add, capture, show, compare, facts'
+        );
     refs.command('list')
         .description('The references: id, title, kind, license')
         .action(run((ctx) => list(ctx)));
@@ -279,4 +390,28 @@ export function registerRefs(program: Command, run: Run): void {
         .argument('<id>', 'the reference')
         .description('Delete a reference folder (a linked folder itself is never touched)');
     rm.action(run((ctx) => remove(ctx, rm.processedArgs[0])));
+    const cmp = refs
+        .command('compare')
+        .argument('<id>', 'the reference')
+        .argument('[route]', "our page's portal route (empty = home)")
+        .description(
+            "Compare a reference with a route of the running rpf dev page: the reference's source values first (file:line), then its styles.json, then pixels (diff %, changed areas, a labeled composite). Results in .forge/compare/"
+        )
+        .option('--width <n>', "CSS width (default: the reference's)")
+        .option('--dark', 'compare in dark mode')
+        .option('--source', 'only the source layer (values from the reference code)')
+        .option('--styles', 'only the styles.json layer')
+        .option('--pixels', 'only the pixel layer')
+        .option('--region <selector>', "only this element's area (CSS selector or text=…)")
+        .option('--file <file>', 'a specific image of the reference')
+        .option('--headed', 'show the browser window');
+    cmp.action(run((ctx) => compare(ctx, cmp.processedArgs[0], cmp.processedArgs[1], cmp.opts())));
+    const factsCmd = refs
+        .command('facts')
+        .argument('<id>', 'the reference')
+        .description(
+            "The values and structure read from a reference's source (tokens, landmark CSS, Tailwind, fonts, breakpoints, nav, headings, routes, button copy), each with file:line"
+        )
+        .option('--fresh', 'read the files again instead of the cache');
+    factsCmd.action(run((ctx) => facts(ctx, factsCmd.processedArgs[0], factsCmd.opts())));
 }

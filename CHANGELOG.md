@@ -3,6 +3,129 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
+## Unreleased
+
+### Added
+
+#### Parallel agents (sub-agents)
+
+- **Forge: sub-agents, the way the reference app runs them.** A sub-agent is a child chat (`<chat id>:<task id>`) that
+  is never listed in the sidebar and is deleted with its parent. The parent keeps a status record for each one (title,
+  role, owned paths, model, status, progress, final report, times). Statuses use the reference app's values (pending,
+  running, waiting, completed, failed, cancelled, interrupted), and every change reaches the browser live.
+- **Claude subscription chats** can start Claude Code's own sub-agents. Agent / Task are no longer blocked. Forge passes
+  two agent types: `researcher` (reads and reports, Haiku) and `builder` (writes only the paths named on its prompt's
+  `Owns:` line, Sonnet). Each child registers on `task_started`. Its frames go to its own chat by
+  `parent_tool_use_id`, and frames that arrive before `task_started` wait until it registers. `task_progress` and
+  `task_notification` update its status. A child still running when the parent's turn ends is marked interrupted.
+  The `SubagentStart` hook gives each child its role, its owned paths and the orientation. Sub-agents run in the
+  foreground, in the shared folder (no worktrees), and the Agent call's result is the child's final report.
+- **BYOK chats** get the `delegate { title, prompt, role, owns?, model?, completionWake? }` and `wait_agents { ids? }`
+  tools. A delegated child runs on its own, with the same system layers and its role's tools, and ends with a final
+  report. When the parent is idle, finished reports wake it (`completionWake: always`, or `settled_only` to wait until
+  every child has finished). At most 4 sub-agents run at once per project.
+- **Path ownership instead of worktrees.** A build sub-agent writes only inside its `owns` globs (normally
+  `components/@<ns>/<key>/**`), and a researcher writes nothing. `portal.mjs`, `themes/`, `forge.workspace.json`,
+  `.plans/`, workspace writes, `plan_check` and pushes stay with the parent. Forge's file tools, the Claude gate and the
+  MCP wrapper (`scaffold_component` too) all enforce this. A refused write tells the child "owned by the parent; report
+  it instead". Two running sub-agents can never own overlapping paths.
+- **One agent browser page per sub-agent.** Each child's `dev_*` (and `ref_compare`) calls use its own page of the
+  project's browser, and Forge pins the page key so the model can't change it.
+- **Sub-agent work in the ledger and usage.** A child's edits carry the parent's chat and turn, so undoing the parent's
+  turn (or rewinding it) undoes the children's edits too, and the Diff tab's chat scope includes them. Each child gets
+  a usage row under its parent. A Claude child's tokens are already counted in the parent's turn, so they aren't counted
+  twice. The parent's cost includes its BYOK children.
+- **UI, following the reference app.** Sub-agents started together show as one "2 subagents" row with avatars, live
+  status and elapsed time. A single sub-agent shows as one row with its latest progress or its report's first line.
+  Clicking a row opens the child in a right-panel tab ("Agent: <title>"). That tab shows the child's timeline, with a
+  bar in place of the composer: model, role, status, "Runs on its own", Stop, and Open parent (when you're viewing it
+  outside the parent). A child's pending approval appears above the parent's composer ("Approval needed from <title>")
+  and is answered there, and the parent's sidebar row shows Approval. When finished reports wake the parent, they show
+  as a system row instead of a user message. The Build plan tab's owner badges show the matching sub-agent's status and
+  open it.
+
+#### CLI and MCP (for Claude Code with `rpf mcp` or the `rpf` CLI)
+
+- **Ownership rules in the plan check** (`rpf plan check`, the MCP's `plan_check_file`, Forge's plan card) add two
+  warnings: `owner_parent_only`, when a sub-agent owns an item about portal.mjs, themes, the manifest, plans or pushes;
+  and `owner_overlap`, when two sub-agents own the same component. The plan format says the owner is `parent` or a
+  sub-agent's name.
+- **`dev_*` page keys.** `dev_open`, `dev_act`, `dev_screenshot`, `dev_inspect`, `dev_eval` and `dev_wait_idle` take an
+  optional `page` argument, and `FORGE_DEV_PAGE_KEY` sets a session's default page. Parallel agents each drive their
+  own page of the one agent browser instead of moving each other's.
+- **The MCP instructions** describe how to split a build across your own sub-agents in Claude Code: one component
+  folder and one page key each, portal.mjs, themes, the manifest, plans and pushes kept by the main agent, and page
+  or theme changes proposed in each sub-agent's report.
+
+#### Compare with references and the parity checklist
+
+- **`ref_compare` (MCP), `rpf refs compare <id> [route]` (CLI) and Forge's Compare tab** compare a reference with a
+  route of the workspace's running `rpf dev` page. The page is opened in its own page of the agent browser (one per
+  agent), at the reference's width and mode, with `prefers-color-scheme` emulated the way the capture browser took the
+  reference. There are three layers, and `kind: source | styles | pixels | all` (`--source`, `--styles`, `--pixels`)
+  picks one:
+  - **Source first.** When the reference has source (a linked or copied folder, or a capture's `dom.html`), its exact
+    values are checked against our computed styles, DOM and portal.mjs routes, and every mismatch names the reference's
+    file and line: "header height: reference 64px (src/layout/header.css:12), ours 56px". The values read are design
+    tokens and CSS variables (with `var()` and `$variables` resolved), CSS for the header, nav, headings, buttons,
+    cards and inputs (`@media` rules decide at the compared width and mode), Tailwind classes on landmark elements,
+    Tailwind config colors, fonts and screens, theme / token JSON, fonts, the palette, landmarks, h1 / h2 headings,
+    nav items, routes and button copy.
+  - **Styles.** A capture's `styles.json` against the same landmarks measured on our page with the same script: a
+    table of font, color, radius, spacing and height mismatches, plus the landmarks our page lacks.
+  - **Pixels.** pixelmatch with the old parity harness's sensitivity (40 of 255, anti-aliasing ignored): the share of
+    changed pixels, the five largest changed areas with the element under each, a diff image, and one labeled
+    composite (reference | live, the areas numbered, at most 1600×1600) for vision models. Models without vision get
+    the numbers and tables instead, and the Compare tab says so. Pixel numbers only rank where to look.
+  - `region` compares one element's area, and `file` picks a specific reference image. JPEG and WebP references are
+    converted in the browser. Results go to `.forge/compare/<id>/` (local, never pushed; the newest 60 are kept), and
+    the compare id is the evidence for `plan_check`.
+- **`ref_facts` (MCP) and `rpf refs facts <id>`:** the values and structure read from a reference's source, each with
+  file:line. They are cached per reference until a file changes, and need no dev server. study-only source is read for
+  values and structure only, never copied.
+- **`plan_check { item, status, evidence?, note }` (MCP) and `rpf plan item <item> <status>`** record a parity result
+  in the plan file itself. Pass and n/a tick the item's box, fail unticks it, and a `> check: pass · evidence cmp-… ·
+  <time> · <note>` line goes under the item. That is a progress-only edit, so it never counts as a change since
+  approval. A look item passes only with evidence that exists: a compare id, a screenshot kept with
+  `dev_screenshot { keep: true }` (new), or an image in the workspace. Behavior and content items can pass on the note.
+  The result says what still blocks the item's phase, and warns when the evidence compared a different reference or
+  width.
+- **The parity checklist format** gains optional extras: `[ref: esc-home @1440 dark /hr]` (mode and route),
+  `(phase 2)` (the phase the item gates; untagged items gate the last phase) and `look:` / `behavior:` / `content:`
+  (default look).
+- **`reuse_report` (MCP) and `rpf reuse`** report how much of the build reused what exists, comparing the workspace with
+  its last pull: new and changed pages, their placements split into existing components and components created here
+  (reuse %), new components and lines written, host-kit imports in new code, and hand-rolled equivalents of kit pieces
+  with file and line (a `<table>` where app/data-table fits, a hand-made dialog where components:dialog fits, raw
+  `<button>` / `<input>` / `<select>`, …).
+- `compare_list` (MCP) lists the saved comparisons and kept screenshots. The MCP instructions describe the parity flow.
+- pixelmatch 8.0.0 (ISC) and pngjs 7.0.0 (MIT) are new runtime dependencies (pure JavaScript, no native code).
+
+#### Forge: Compare tab, parity gating and the reuse report
+
+- **Compare tab** (right panel), built from Forge's preview toolbar and diff-panel toggles. It has pickers for the
+  reference, route, width and light / dark, and a Compare button. Its views are **Side by side**, **Overlay** (an
+  opacity slider), **Diff** (changed pixels in red, the largest areas outlined and numbered, with the element under each)
+  and **Source** (the reference's values that differ, each with its file:line, then the styles table with color
+  swatches). The newest comparisons can be reopened. The parity item in view can be marked **passed** or **failed**,
+  with the shown comparison as evidence. "Open in Compare" is in the References tab, and the parity checklist opens
+  items in it.
+- **Build plan tab:** each parity item shows its status (open, passed, failed, n/a, or unverified for a look item ticked
+  without evidence), the reference, width, mode and route, its phase, the latest note, an evidence thumbnail and a
+  Compare action. The **reuse report** follows: the reuse share, the placements by component, and hand-rolled
+  equivalents that open at their line.
+- **Auto-continue waits on parity.** A phase whose items are all ticked still stops until its parity items pass or are
+  n/a ("Phase 1 waits on parity items C1 (open), C2 (fail): compare with ref_compare and record each with
+  plan_check"). The last phase also waits on the untagged items.
+- `plan_check` runs without a click (it only edits the plan file), sub-agents are refused it (plans belong to the
+  parent), and its results refresh the plan card and the Build plan tab live. ref_compare, plan_check, reuse_report and
+  ref_facts get their own work rows ("Compared acme-home with /cases · 11 source · 22 style · 1.68% pixels",
+  "Recorded C2: fail").
+- The system prompt's plan section tells the agent to compare each parity item and record it with plan_check, fixing
+  source values before it looks at pixels.
+- The capture browser's `card` landmark now means a card itself (`card`, `case-card`), not a container of cards
+  (`cards`).
+
 ## 0.3.3 (2026-11-29)
 
 Discovery, patterns, the catalog and the richer `describe_table` use React Portal 1.74+ on the instance; older

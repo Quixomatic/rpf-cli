@@ -34,8 +34,8 @@
         "build": "bun run scripts/build.ts",
         "dev": "bun run src/cli.ts",
         "typecheck": "bunx tsc --noEmit",
-        "test": "bun run test/update.ts && bun run test/cli.ts && bun run test/init.ts && bun run test/skills.ts && bun run test/seed.ts && bun run test/knowledge.ts && bun run test/discovery.ts && bun run test/refs.ts",
-        "test:dist": "bun run build && bun run test/cli.ts --dist && bun run test/init.ts --dist && bun run test/skills.ts --dist && bun run test/seed.ts --dist && bun run test/knowledge.ts --dist && bun run test/discovery.ts --dist && bun run test/refs.ts --dist",
+        "test": "bun run test/update.ts && bun run test/cli.ts && bun run test/init.ts && bun run test/skills.ts && bun run test/seed.ts && bun run test/knowledge.ts && bun run test/discovery.ts && bun run test/refs.ts && bun run test/compare.ts",
+        "test:dist": "bun run build && bun run test/cli.ts --dist && bun run test/init.ts --dist && bun run test/skills.ts --dist && bun run test/seed.ts --dist && bun run test/knowledge.ts --dist && bun run test/discovery.ts --dist && bun run test/refs.ts --dist && bun run test/compare.ts --dist",
         "test:mcp": "bun run test/mcp.ts",
         "test:workspace": "bun run test/workspace.ts",
         "test:live": "bun run test/workspace.ts --live",
@@ -47,6 +47,7 @@
         "test:knowledge": "bun run test/knowledge.ts",
         "test:discovery": "bun run test/discovery.ts",
         "test:refs": "bun run test/refs.ts",
+        "test:compare": "bun run test/compare.ts",
         "release:cli": "bun run scripts/release-cli.ts"
     },
     "dependencies": {
@@ -60,6 +61,8 @@
         "culori": "4.0.2",
         "esbuild": "0.28.2",
         "picocolors": "1.1.1",
+        "pixelmatch": "8.0.0",
+        "pngjs": "7.0.0",
         "prettier": "3.6.1",
         "tailwindcss": "4.3.5",
         "undici": "8.13.1"

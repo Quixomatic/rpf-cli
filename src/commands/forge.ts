@@ -10,6 +10,8 @@ import { readGuide } from '@quixomatic/forge-core/guides.ts';
 import { orient, renderOrientation } from '@quixomatic/forge-core/orient.ts';
 import { planContext } from '@quixomatic/forge-core/plans-check.ts';
 import { captureReference, type CaptureInput } from '@quixomatic/forge-core/refs/capture.ts';
+import { compareReference, type CompareInput } from '@quixomatic/forge-core/compare/compare.ts';
+import { reuseReport } from '@quixomatic/forge-core/reuse.ts';
 import { readProfiles, resolveConfig } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { configProblem } from '@quixomatic/forge-core/config.ts';
 import { ForgeClient } from '@quixomatic/forge-core/client.ts';
@@ -200,6 +202,14 @@ export function makeForgeCore() {
             if (input.instance) client = workspaceClient(dir);
             return { ...(await captureReference(dir, input, { client })) };
         },
+        // The Compare tab: ref_compare in a page of Forge's own agent browser (attach), never the agent's page.
+        compareReference: async (dir: string, input: CompareInput, o: { attach?: string }) => ({
+            ...(await compareReference(dir, input, {
+                browser: { attach: o.attach, headless: true, pageKey: 'forge-compare' },
+            })),
+        }),
+        // The Build plan tab's reuse report.
+        reuseReport: async (dir: string) => ({ ...(await reuseReport(dir)) }),
         skillsDir: () => {
             // The same folder `rpf skills` installs from; a broken install just means no rpf skills in the `$` menu.
             try {
