@@ -791,8 +791,35 @@ try {
         !c.isError && !c2.isError && !c3.isError && /disabled/.test(c3.body?.text),
         [c, c2, c3]
     );
+    // B4 plans: plan_check_file works without the instance (the checks that need it become warnings).
+    mkdirSync(join(mcpWs, '.plans'), { recursive: true });
+    writeFileSync(
+        join(mcpWs, '.plans', 'demo.md'),
+        '<!-- forge-plan -->\n# Demo\n\n## Phases\n### Phase 1: One\n- [ ] P1.1 First\n- [ ] Second\n'
+    );
+    c = await call('plan_check_file', { workspace: mcpWs, path: '.plans/demo.md' });
+    ok(
+        'mcp plan_check_file: the unnamed item is an error, offline',
+        !c.isError && c.body?.ok === false && c.body.problems.some((p: any) => p.code === 'item_id'),
+        c
+    );
     fake.enabled = true;
     await client.close();
+
+    // `rpf plan check` (the same checks): exit 1 with errors, 0 once fixed, --json carries the report.
+    const bad = await cli(['plan', 'check', '.plans/demo.md', '--offline', '--json'], { cwd: mcpWs });
+    const badJson = json(bad.out);
+    ok(
+        'rpf plan check: errors exit 1 with the report',
+        bad.code === 1 && badJson?.ok === false && badJson.errors === 1 && badJson.phases?.[0]?.items === 1,
+        bad
+    );
+    writeFileSync(
+        join(mcpWs, '.plans', 'demo.md'),
+        '<!-- forge-plan -->\n# Demo\n\n## Phases\n### Phase 1: One\n- [ ] P1.1 First\n- [ ] P1.2 Second\n'
+    );
+    const good = await cli(['plan', 'check', '.plans/demo.md', '--offline'], { cwd: mcpWs });
+    ok('rpf plan check: a clean plan exits 0', good.code === 0 && /Approve would be enabled/.test(good.out), good);
 } catch (e) {
     ok('knowledge test threw', false, String((e as Error).stack || e));
 } finally {

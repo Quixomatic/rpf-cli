@@ -7,6 +7,38 @@ level (`rpf doctor`), not the version number.
 
 ### Added
 
+- **Plans: `rpf plan check <file>` and the MCP's `plan_check_file`.** A plan is `.plans/<slug>.md` with
+  `<!-- forge-plan -->` on its first line, a `# title` and conventional sections (Summary, References, Pages, Components,
+  Data, Phases, Parity checklist, Out of scope). The check runs the same rules Forge applies before Approve: every Pages
+  row names a pattern id find_pattern knows, or `new:` with a reason of 8+ words; every new component has a kind, a
+  reason and the example or template it starts from; every encoded query is run through data_query (read-only, as
+  you) and has no invalid terms; every parity item names a reference in `references/index.json` and a width; phase and
+  item ids are unique. Problems come back by line (errors block approval, exit code 1). `--offline` (or no instance)
+  turns the pattern and query checks into warnings. `--json` prints the report. The MCP's default instructions now say
+  that bigger builds start with a plan checked this way.
+- **`rpf forge`: plans, the way the reference app does them.** By default, the agent writes a plan file in normal (Build)
+  mode for anything bigger than a small change, then stops. The plan shows as the reference app's plan card, rendering
+  the file's current content with its path and "Revised 2×". The card's **Review** and **Edit** open the file in the
+  File tab, where line comments go back to the agent as review comments. **Approve and build** (or "in a new chat")
+  runs the checks first: errors disable it, and "Approve anyway" records them on the plan. Approve stores the file's
+  hash and sends `PLEASE IMPLEMENT PHASE 1 OF THIS PLAN (<path>):` with the plan. The checks also come back in the
+  agent's write result, so it fixes them itself. While building, the agent ticks items in the file, and the next
+  phase starts by itself once a phase's items are all done (auto-continue). Auto-continue stops on a failed turn, a
+  pending approval or question, Stop, a failed workspace_check, an edit to the approved plan that goes beyond ticked
+  boxes and `>` notes ("Changed since approval", approve again), or "Pause after each phase". A plan from another file
+  supersedes the chat's draft. The sidebar shows the reference app's violet **Plan Ready**, and a pinned **Build plan**
+  tab tracks phases, items, the parity checklist and problems across turns.
+- **`rpf forge`: plan mode** (the Build / Plan chip in the composer, or `/plan`). It mirrors the reference app's
+  interaction mode on both connection kinds. In Claude chats, the session runs with permission mode `plan` and
+  ExitPlanMode. Forge captures the plan, saves it to `.plans/<slug>.md` and denies the call with the reference app's
+  "captured" text. In other models' chats, the write tools are removed, a plan-mode instruction joins the system prompt,
+  and `propose_plan` is the capture point. Commands outside the read-only list are refused in plan mode, on both. Approve
+  switches the chat back to Build mode.
+- **`rpf forge`: the todo list.** BYOK models get a `todo` tool, and Claude's TodoWrite renders the same way: the
+  reference app's quiet "Tasks 3/7 · current step" row, which expands to the ✓ ◉ ○ list.
+- **`references/` and `.plans/` stay local.** The workspace engine (status, push, pull) and `rpf dev`'s watcher skip
+  both folders, and the `.gitignore` extra of `rpf init`, `rpf init --component` and Forge's wizard ignores them.
+
 - **Data discovery, as the signed-in user and read-only.** New MCP tools `data_find_tables`, `data_relations`,
   `data_query`, `data_sample`, `data_stats`, `data_graphql` and `data_table_api`, and `describe_table` now returns the
   extends chain, the display field, choice labels, reference qualifier kinds and `canWrite` / `canCreate` on React

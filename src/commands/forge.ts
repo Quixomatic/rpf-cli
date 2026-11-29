@@ -8,6 +8,7 @@ import { findWorkspace } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { readManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
 import { readGuide } from '@quixomatic/forge-core/guides.ts';
 import { orient, renderOrientation } from '@quixomatic/forge-core/orient.ts';
+import { planContext } from '@quixomatic/forge-core/plans-check.ts';
 import { readProfiles, resolveConfig } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { configProblem } from '@quixomatic/forge-core/config.ts';
 import { ForgeClient } from '@quixomatic/forge-core/client.ts';
@@ -181,6 +182,17 @@ export function makeForgeCore() {
         agentGuide: () => readGuide('react-portal/SKILL.md') || '',
         // The system prompt's layer 2: the same orientation as `rpf orient` / the MCP's `orientation`.
         orientation: (dir: string) => forgeOrientation(dir),
+        // The plan checks' pattern and reference ids: the same function `rpf plan check` and plan_check_file use.
+        planContext: async (dir: string) => {
+            let client: ForgeClient | null = null;
+            try {
+                client = workspaceClient(dir);
+            } catch {
+                client = null;
+            }
+            const f = await planContext(dir, client);
+            return { patternIds: f.patternIds, referenceIds: f.referenceIds };
+        },
         skillsDir: () => {
             // The same folder `rpf skills` installs from; a broken install just means no rpf skills in the `$` menu.
             try {

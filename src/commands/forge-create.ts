@@ -142,7 +142,7 @@ async function pullInto(
         files.push('.prettierrc.json');
     }
     if (o.extras.gitignore) {
-        writeFileSync(join(o.folder, '.gitignore'), '.forge/\nnode_modules/\n');
+        writeFileSync(join(o.folder, '.gitignore'), '.forge/\nnode_modules/\n.plans/\nreferences/\n');
         files.push('.gitignore');
     }
     if (o.extras.readme && o.readme) {

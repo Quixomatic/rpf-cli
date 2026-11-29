@@ -1140,7 +1140,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
                 files.push('.prettierrc.json');
             }
             if (extras.gitignore) {
-                writeFileSync(join(folder, '.gitignore'), '.forge/\nnode_modules/\n');
+                writeFileSync(join(folder, '.gitignore'), '.forge/\nnode_modules/\n.plans/\nreferences/\n');
                 files.push('.gitignore');
             }
             if (extras.readme) {

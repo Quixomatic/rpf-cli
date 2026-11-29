@@ -17,6 +17,7 @@ import { registerPreview } from './commands/preview.ts';
 import { registerForge } from './commands/forge.ts';
 import { registerKnowledge } from './commands/knowledge.ts';
 import { registerDiscover } from './commands/discover.ts';
+import { registerPlan } from './commands/plan.ts';
 
 /** The command that ran (top-level name and flags), for the update notice after it. */
 const lastRun: { opts: GlobalOptions | null; name: string } = { opts: null, name: '' };
@@ -76,6 +77,7 @@ export function buildProgram(): Command {
     registerLookup(program, run);
     registerKnowledge(program, run);
     registerDiscover(program, run);
+    registerPlan(program, run);
     registerSkills(program, run);
     registerDoctor(program, run);
     registerMcp(program, run);

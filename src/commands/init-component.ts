@@ -375,7 +375,7 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
         files.push('.prettierrc.json');
     }
     if (o.gitignore !== false) {
-        writeFileSync(join(folder, '.gitignore'), '.forge/\nnode_modules/\n');
+        writeFileSync(join(folder, '.gitignore'), '.forge/\nnode_modules/\n.plans/\nreferences/\n');
         files.push('.gitignore');
     }
     if (o.readme !== false) {
