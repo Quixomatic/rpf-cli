@@ -24,8 +24,26 @@ level (`rpf doctor`), not the version number.
   `workspace_check` warnings, the plan card).
 - **`rpf refs capture --full-page`** (`fullPage` in `ref_capture`).
 
+- **Data reads work on every table the user can read, the way `now-sdk query` does.** `data_query`, `data_sample`,
+  `data_table_api`, `rpf data query|sample` and plan checks read rows with `GET /api/now/table` as the signed-in user
+  (same parameters, Link paging, 30 s timeout), so tables in other scopes (HR cases, scoped knowledge bases) answer.
+  Fields are checked first against `sys_dictionary` for the table and its parents (dot-walks hop by hop); unknown ones
+  come back in `invalidTerms` / `invalidFields` and are dropped. Sensitive and journal fields, caps and the record-samples
+  policy are unchanged; counts are exact (no 1,000 cap) and flagged approximate when ACLs shortened the page; `offset` /
+  `nextOffset` page through. A 401/403 falls back to the Forge API route (`source` says which answered). Plan checks
+  warn `query_scope_access` when the workspace app has no read access to a caller-restricted table, run "my" queries
+  (`javascript:gs.getUserID()`) through the platform's Me filter, and name invalid fields instead of "[object Object]".
+- **Claude chats steer like T3's:** the message goes into the running turn (`priority: 'next'`) and shows where it was
+  sent; a steer the turn ends before reading becomes the next turn, and Stop puts unread steers back in the queue.
+- **Smaller screenshots for the model:** at most 1024 px wide (aspect kept, phone widths unchanged), WebP where the
+  provider takes it (PNG for z.ai and OpenAI-compatible), with `fullResolution` / `maxWidth` / `imageFormat` options on
+  `dev_screenshot`, `dev_open`/`dev_act`, `ref_compare` and `ref_view`. Evidence files and diffs stay full size. A 1440
+  screenshot drops from ~1,730 to ~870 tokens.
+
 ### Changed
 
+- **`workspace_check` runs without an approval** in every Safety mode and in plan mode: it only reports (it never
+  rewrites files or touches the instance). Sub-agents still can't run it (its dry run is the parent's push plan).
 - **Right-panel tabs work like T3's.** When tabs overflow, "Scroll tabs left/right" buttons appear (about 75% of the
   strip per click, disabled at each end), the edges fade, a vertical wheel scrolls the strip sideways and the active tab
   scrolls into view. Tabs drag to reorder (Shift+click selects a group; Escape clears it), and the order is saved.

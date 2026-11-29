@@ -75,7 +75,8 @@ function displayOf(v: string | undefined): boolean | 'all' | undefined {
 
 /** One value as one short line. */
 const flat = (v: unknown, n = 60) => {
-    const s = v && typeof v === 'object' ? JSON.stringify(v) : String(v ?? '');
+    // Whitespace runs (HTML text, multi-line descriptions) collapse so a row stays on one line.
+    const s = (v && typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')).replace(/\s+/g, ' ').trim();
     return s.length > n ? s.slice(0, n - 1) + '…' : s;
 };
 
@@ -102,10 +103,11 @@ function printNotes(ctx: Ctx, r: Record<string, any>): void {
     for (const t of r.invalidTerms || []) ctx.out.line(k.yellow(`invalid term ${t.term}: ${t.reason}`));
     if (r.warning) ctx.out.line(k.yellow(String(r.warning)));
     if (r.note) ctx.out.line(k.dim(String(r.note)));
+    for (const t of r.invalidFields || []) ctx.out.line(k.yellow(`invalid field ${t.term}: ${t.reason}`));
     for (const [label, key] of [
         ['hidden (no read access)', 'hiddenFields'],
         ['sensitive (never returned)', 'sensitiveFields'],
-        ['journal (counts only)', 'journalFields'],
+        ['journal (text never returned)', 'journalFields'],
     ] as const)
         if (Array.isArray(r[key]) && r[key].length) ctx.out.line(k.dim(`${label}: ${r[key].join(', ')}`));
 }
@@ -174,9 +176,12 @@ async function dataQueryCommand(
     ctx: Ctx,
     table: string,
     query: string | undefined,
-    o: { fields?: string; orderBy?: string; limit?: string; displayValue?: string },
+    o: { fields?: string; orderBy?: string; limit?: string; displayValue?: string; offset?: string },
     sample: boolean
 ) {
+    const offset = o.offset === undefined ? undefined : parseInt(o.offset, 10);
+    if (offset !== undefined && (!Number.isFinite(offset) || offset < 0))
+        throw usage(`--offset ${o.offset}: a number from 0`);
     const c = connect(ctx);
     const r: any = await dataQuery(
         c.client,
@@ -186,6 +191,7 @@ async function dataQueryCommand(
             fields: listOf(o.fields),
             orderBy: o.orderBy,
             limit: limitOf(o.limit, sample ? 5 : 20),
+            offset,
             displayValue: displayOf(o.displayValue),
         },
         sample
@@ -193,10 +199,12 @@ async function dataQueryCommand(
     if (!ctx.out.o.json) {
         const k = ctx.out.c;
         ctx.out.line(
-            `${k.bold(String(r.count))}${r.countCapped ? '+' : ''} record(s)${r.appliedQuery !== undefined ? k.dim(`  applied: ${r.appliedQuery || '(everything)'}`) : ''}${r.validated === false ? k.yellow('  (not validated)') : ''}`
+            `${r.countApproximate ? '~' : ''}${k.bold(String(r.count))}${r.countCapped ? '+' : ''} record(s)${r.appliedQuery !== undefined ? k.dim(`  applied: ${r.appliedQuery || '(everything)'}`) : ''}${r.validated === false ? k.yellow('  (not validated)') : ''}${r.source ? k.dim(`  via ${r.source}`) : ''}`
         );
-        if (Array.isArray(r.rows)) printRows(ctx, r.rows, r.fields || Object.keys(r.rows[0] || {}));
-        else if (r.fieldPresence) ctx.out.line(k.dim(`field presence: ${JSON.stringify(r.fieldPresence)}`));
+        if (r.fieldPresence) ctx.out.line(k.dim(`field presence: ${JSON.stringify(r.fieldPresence)}`));
+        else if (Array.isArray(r.rows)) printRows(ctx, r.rows, r.fields || Object.keys(r.rows[0] || {}));
+        if (r.countNote) ctx.out.line(k.dim(String(r.countNote)));
+        if (r.nextOffset !== undefined && !sample) ctx.out.line(k.dim(`more: --offset ${r.nextOffset}`));
         printNotes(ctx, r);
     }
     ctx.out.result(sample ? 'data sample' : 'data query', { ...c.envelope, ...r });
@@ -484,12 +492,16 @@ export function registerDiscover(program: Command, run: Run): void {
             .description(
                 sample
                     ? 'A few records (≤ 5, display values) as you see them'
-                    : 'Run an encoded query as you: the count, rows (≤ 20) and every term checked (a condition on a field that does not exist is dropped silently by the platform)'
+                    : 'Run an encoded query as you through the Table API (like now-sdk query): the count, rows (≤ 20) and every term checked (a condition on a field that does not exist is dropped silently by the platform)'
             )
             .option('--fields <list>', 'comma-separated field paths (dot-walks allowed)')
             .option('--limit <n>', sample ? 'at most n rows (1–5)' : 'at most n rows (1–20, default 10)')
             .option('--display-value <v>', 'true, false or all');
-        if (!sample) q.option('--order-by <field>', 'field or -field (descending)');
+        if (!sample)
+            q.option('--order-by <field>', 'field or -field (descending)').option(
+                '--offset <n>',
+                'skip the first n rows (a result’s nextOffset)'
+            );
         q.action(run((ctx) => dataQueryCommand(ctx, q.processedArgs[0], q.processedArgs[1], q.opts(), sample)));
     }
     const rel = data

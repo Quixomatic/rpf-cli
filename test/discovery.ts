@@ -208,6 +208,7 @@ const TABLE = {
         { name: 'sys_id', type: 'GUID' },
         { name: 'number', type: 'string' },
         { name: 'short_description', type: 'string' },
+        { name: 'active', type: 'boolean' },
         { name: 'state', type: 'integer', choices: ['1', '2'], choiceLabels: [{ value: '1', label: 'New' }] },
         { name: 'u_secret', type: 'password2' },
         { name: 'work_notes', type: 'journal_input' },
@@ -271,6 +272,12 @@ const server = Bun.serve({
                     },
                 ],
             });
+        // A non-admin can't read the dictionary: rpf's term checks take the fields from the Forge API's GET /table.
+        if (u.pathname === '/api/now/table/sys_dictionary')
+            return Response.json({ error: { message: 'User Not Authorized' } }, { status: 403 });
+        // A table the Table API refuses this user (no REST access): data query falls back to /data/query.
+        if (u.pathname === '/api/now/table/x_refused')
+            return Response.json({ error: { message: 'User Not Authorized' } }, { status: 403 });
         if (u.pathname.startsWith('/api/now/table/')) {
             const fields = (u.searchParams.get('sysparm_fields') || '').split(',');
             const row: Record<string, string> = {};
@@ -513,12 +520,31 @@ try {
     o = json(r.out);
     ok(
         'rpf data query: validated (invalidTerms, appliedQuery)',
-        r.code === 0 && o?.invalidTerms?.length === 1 && o.appliedQuery === 'active=true',
+        r.code === 0 &&
+            o?.invalidTerms?.length === 1 &&
+            o.invalidTerms[0].term === 'caler_id=x' &&
+            o.appliedQuery === 'active=true' &&
+            o.validated === true &&
+            o.source === 'table-api',
         r
     );
     ok(
-        'rpf data query: through /data/query with the fields',
-        seen.some((s) => s.startsWith('GET /data/query') && s.includes('fields=number'))
+        'rpf data query: through the Table API like now-sdk (applied query, fields, limit, offset, raw values)',
+        seen.some(
+            (s) =>
+                s.startsWith('GET /api/now/table/incident?') &&
+                s.includes(
+                    'sysparm_query=active%3Dtrue&sysparm_limit=10&sysparm_offset=0&sysparm_display_value=false'
+                ) &&
+                s.includes('sysparm_exclude_reference_link=true') &&
+                s.includes('sysparm_fields=number')
+        ),
+        seen.filter((s) => s.includes('/api/now/table/incident'))
+    );
+    ok(
+        'rpf data query: X-Total-Count with a short page is approximate',
+        o?.count === 42 && o.countApproximate === true,
+        o
     );
     r = await cli(['data', 'query', 'incident', 'active=true^caler_id=x']);
     ok(
@@ -528,9 +554,26 @@ try {
     );
     r = await cli(['data', 'sample', 'incident', '--json']);
     ok(
-        'rpf data sample: mode=sample',
-        r.code === 0 && json(r.out)?.sample === true && seen.some((s) => s.includes('mode=sample')),
+        'rpf data sample: 5 rows with display values',
+        r.code === 0 &&
+            json(r.out)?.sample === true &&
+            seen.some(
+                (s) =>
+                    s.startsWith('GET /api/now/table/incident?') &&
+                    s.includes('sysparm_limit=5') &&
+                    s.includes('sysparm_display_value=true')
+            ),
         r
+    );
+    r = await cli(['data', 'query', 'x_refused', 'active=true', '--json']);
+    o = json(r.out);
+    ok(
+        'rpf data query: a Table API 403 falls back to /data/query (source forge-api)',
+        r.code === 0 &&
+            o?.source === 'forge-api' &&
+            /403/.test(o.tableApiError) &&
+            seen.some((s) => s.startsWith('GET /data/query') && s.includes('table=x_refused')),
+        o
     );
     r = await cli(['data', 'query', 'incident', 'caller_id=javascript:gs.getUserID()']);
     ok('rpf data query: javascript: refused before sending', r.code !== 0 && /javascript/.test(r.err + r.out), r);
@@ -676,12 +719,8 @@ try {
     ]);
     o = json(r.out);
     ok(
-        'old instance: data query falls back to the Table API, marked not validated',
-        r.code === 0 &&
-            o?.validated === false &&
-            o.source === 'table-api' &&
-            /No term validation/.test(o.warning) &&
-            o.count === 42,
+        'old instance: data query reads the Table API, terms checked with the describe route',
+        r.code === 0 && o?.validated === true && o.source === 'table-api' && o.count === 42,
         o
     );
     ok(
