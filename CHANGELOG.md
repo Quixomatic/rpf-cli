@@ -3,6 +3,25 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
+## Unreleased
+
+### Fixed
+
+- **Phases no longer stall on links to later pages.** Auto-continue paused whenever `workspace_check` failed, even when
+  the only problem was a menu item pointing at a page a later phase creates. The gate (`checkGate` in forge-core
+  `plans.ts`) now treats a missing `page:` reference as expected when a later, unfinished phase of the plan mentions that
+  route; everything else (Prettier, compile errors, conflicts, other refusals, anything on the last phase) still pauses,
+  and the pause names the first problems. `workspace_check` (MCP and CLI) returns the push errors, `missingRefs` and the
+  plan phases that create each missing page.
+- **The plan card offers the right phase.** After a finished phase it showed "Build phase 2" again and would have resent
+  that phase; it now offers the first unfinished phase (`resumePhase`). The agent is told that Forge starts the next
+  phase itself.
+- **Open files follow the disk.** The File tab kept the copy it first read, so an open plan could show an earlier agent
+  revision, and Overwrite then reverted the agent's edit. Open files now refetch on every change and when the tab is
+  shown (as T3 does). When the file changed under unsaved edits, edits on different lines are merged three-way and
+  saved; edits on the same lines show the disk version against yours with Use disk version, Merge by hand (conflict
+  markers) or Keep mine, and nothing is overwritten without being shown.
+
 ## 0.3.4 (2026-11-29)
 
 ### Added
