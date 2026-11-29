@@ -7,6 +7,58 @@ level (`rpf doctor`), not the version number.
 
 ### Added
 
+- **References: `rpf refs` and the MCP's `ref_list`, `ref_read`, `ref_view`, `ref_add` and `ref_capture`.** Design
+  references live in the workspace's `references/` folder: `index.json` plus one folder per reference with its
+  `ref.json` (title, kind, source, license, notes, widths, a cached description). The folder is gitignored and never
+  pushed. Every reference starts as `study-only`: match the look and behavior, write your own code, never paste its
+  source. `own` allows porting, and `permissive` follows its license. The tools repeat the rule with every read.
+  - `rpf refs add <files…>` copies files into a new reference (images make an image reference). `--link <folder>`
+    links a source folder instead of copying it. `rpf refs set` changes the title, license or notes, and
+    `rpf refs remove` deletes the folder but never touches a linked one. `--json` everywhere.
+  - `ref_read` lists a reference's files (a linked folder's tree) and reads text files with line paging, at most 2000
+    lines per call. Paths stay inside the reference: no `..`, no absolute paths, no symlink escape, read-only.
+    `ref_view` returns an image (default: the widest light capture) with its cached description. CLI:
+    `rpf refs show <id> [file]`.
+  - `rpf refs capture <url>` / `ref_capture` open the page in the capture browser, a separate headless profile at
+    `.forge/dev/capture-browser` with a fresh context per capture, so it holds no cookies of yours or the instance's.
+    A capture saves a screenshot per width and mode (`--widths 1440,390`, `--modes light,dark`), the rendered DOM
+    with scripts and handlers removed (open shadow roots included) and the computed styles of landmark elements
+    (header, nav, headings, buttons, links, cards, inputs, footer, plus the root CSS variables). It waits for the
+    network to go quiet, so single-page apps such as ESC finish loading first.
+  - `--of-instance` (MCP `instance: true`) captures a page of the workspace's instance (`/esc`) with a read-only UI
+    session minted from the profile, as `rpf dev` does. A sign-in that can't open a UI session gets a message to use a
+    screenshot instead. `ref_add` keeps files (chat attachments, workspace files) as a reference.
+  - Everything works without the instance except instance captures.
+- **`rpf forge`: attachments in the composer, the reference app's way.**
+  - Paste, drop or pick files (the paperclip is live). The limits are the reference app's: 100 per message, 10 MB
+    per image, 80 MB of images per message, 50 MB per file, GIF/JPEG/PNG/WebP sent as images.
+  - A paste of 32 KB or more is folded into `pasted-text.txt`. Ctrl/Cmd+Shift+V keeps it inline.
+  - Files upload to `~/.rpforge/projects/<id>/attachments/` as they are attached, and the message carries only their
+    ids. Image tiles and file rows show above the prompt, and sent messages show the images and file cards above the
+    bubble.
+  - The model gets the reference app's saved-path line for every attachment. Images go as images where the model can
+    see them: base64 image blocks for Claude, image parts per provider for other models. Models without vision get a
+    note instead. The agent's read tools can open the attachment folder, read-only.
+  - The newest message's images always stay in context; older ones count with the screenshots.
+  - Each attachment has **Save to references**, which copies it into `references/<id>/`.
+- **`rpf forge`: the References tab** (right panel), in the Files tab's look.
+  - A thumbnail grid. **Add**: files, a folder link (typed path), or **Capture a URL** with widths, light and dark,
+    and "Page of the instance". Captures you start run without asking.
+  - A reference opens to its images by width and mode, title, the license select, notes for the agent, its source,
+    files, Remove, and **Mention in chat**. Mention in chat inserts `@ref:<id>`, which the composer draws as a
+    reference chip; references are also listed in the `@` menu.
+  - A mentioned reference goes to the model as a `[Reference: title; ref=id]` marker plus a `<forge_context>` envelope
+    after the message, the reference app's context records with tags escaped. The envelope carries the kind, license
+    rule, files, notes and description.
+- **`rpf forge`: the agent's external captures ask every time.** `ref_capture` of an external URL is an approval row
+  on both connection kinds ("Capture https://… at 1440 and 390?"), never "always allow". A page of the instance runs,
+  like the agent browser. `ref_capture` and `ref_add` also work in plan mode.
+- **`rpf forge`: image descriptions for models without vision.**
+  - When a model that can't see images calls `ref_view`, the image is left out. The vision helper model (Settings ›
+    Models: the project's helper, else the default helper, else the chat's model; it must accept images) describes
+    the image once, and the text is cached in `ref.json`.
+  - The References tab has **Describe** / **Again**. Each description is an "Image descriptions" row in Usage.
+
 - **Plans: `rpf plan check <file>` and the MCP's `plan_check_file`.** A plan is `.plans/<slug>.md` with
   `<!-- forge-plan -->` on its first line, a `# title` and conventional sections (Summary, References, Pages, Components,
   Data, Phases, Parity checklist, Out of scope). The check runs the same rules Forge applies before Approve: every Pages
@@ -112,6 +164,12 @@ level (`rpf doctor`), not the version number.
   (`.rpf-*`). Such leftovers are removed after an install and when `rpf forge` starts, once no other rpf from the
   install is running. `rpf update` warns when an `rpf forge`, `rpf dev` or `rpf mcp` from the same install is still
   running (they are recorded in `~/.rpforge/running/` while they run).
+
+### Changed
+
+- `rpf dev`'s session minting also reads the session token from the Next Experience home when `navpage.do` redirects
+  (newer releases), so it no longer falls back to header signing on those instances.
+- `rpf forge`: the collapsed plan card's fade matches the card in dark mode (it showed as a lighter band).
 
 ## 0.3.2 (2026-11-28)
 

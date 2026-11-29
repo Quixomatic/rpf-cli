@@ -27,7 +27,7 @@ import { currentWorkspace } from './workspace.ts';
  *   rpf refs list [--json]
  *   rpf refs add <files…> [--title t] [--id id] [--into id] [--license study-only|own|permissive] [--notes text]
  *   rpf refs add --link <folder> [--title t] [--license …]
- *   rpf refs capture <url> [--widths 1440,390] [--modes light,dark] [--instance] [--id id] [--title t]
+ *   rpf refs capture <url> [--widths 1440,390] [--modes light,dark] [--of-instance] [--id id] [--title t]
  *   rpf refs show <id> [file] [--from n] [--to n]
  *   rpf refs set <id> [--title t] [--license …] [--notes text]
  *   rpf refs remove <id>
@@ -135,7 +135,8 @@ async function capture(ctx: Ctx, url: string, o: Record<string, any>) {
               .map((m) => m.trim()) as CaptureMode[])
         : undefined;
     let client: ForgeClient | null = null;
-    if (o.instance) client = new ForgeClient(resolveFor(ctx).config);
+    // --of-instance, not --instance: that is the global option naming an instance URL.
+    if (o.ofInstance) client = new ForgeClient(resolveFor(ctx).config);
     const ref = await guarded(() =>
         captureReference(
             dir,
@@ -143,7 +144,7 @@ async function capture(ctx: Ctx, url: string, o: Record<string, any>) {
                 url,
                 widths: numbers(o.widths),
                 modes,
-                instance: !!o.instance,
+                instance: !!o.ofInstance,
                 id: o.id,
                 title: o.title,
                 license: license(o.license),
@@ -246,13 +247,13 @@ export function registerRefs(program: Command, run: Run): void {
     addCmd.action(run((ctx) => add(ctx, addCmd.processedArgs[0] || [], addCmd.opts())));
     const cap = refs
         .command('capture')
-        .argument('<url>', 'an http(s) URL; with --instance, a path on the instance such as /esc')
+        .argument('<url>', 'an http(s) URL; with --of-instance, a path on the instance such as /esc')
         .description(
             'Capture a page with the capture browser (its own headless profile, no cookies): a screenshot per width and mode, the DOM without scripts, computed styles of landmark elements'
         )
         .option('--widths <list>', 'CSS widths, comma separated (default 1440,390)')
         .option('--modes <list>', 'light, dark or light,dark (default light)')
-        .option('--instance', "a page of the workspace's instance, with the profile's UI session (read-only)")
+        .option('--of-instance', "a page of the workspace's instance, with the profile's UI session (read-only)")
         .option('--id <id>', 'a wanted id; an existing capture with it is captured again')
         .option('--title <title>', 'the title')
         .option('--license <license>', `${REF_LICENSES.join(' | ')} (default study-only)`);
