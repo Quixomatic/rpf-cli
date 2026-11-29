@@ -7,11 +7,21 @@
  *   bun run build && bun run check:pack
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// `.plans/<slug>.md` is a public workspace folder now (rpf plan check, Forge's plans), so only the names of this
+// repository's own (gitignored) plan files count as internal references. Without that folder nothing matches.
+const PLANS_DIR = join(ROOT, '..', '..', '.plans');
+const INTERNAL_PLANS = existsSync(PLANS_DIR)
+    ? '\\.plans\\/(?:' +
+      readdirSync(PLANS_DIR)
+          .map((n) => n.replace(/\.md$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .join('|') +
+      ')\\b'
+    : '(?!)';
 const ALLOWED = new Set([
     'dist/cli.mjs',
     'LICENSE',
@@ -80,7 +90,10 @@ const FORGE_MARKERS: [RegExp, string][] = [
     ],
     [/seed-template|seedPortal\(/, 'the demo seed'],
     [/RP_PASSWORD=\S|james\.freund|dev189813/, 'local settings'],
-    [/\.plans\/|\bsaleswon\b|\bx_saw_|TurboForge[\\/]react-portal/i, 'internal references'],
+    [
+        new RegExp(INTERNAL_PLANS + /|\bsaleswon\b|\bx_saw_|TurboForge[\\/]react-portal/.source, 'i'),
+        'internal references',
+    ],
     [/\bt3[ ._-]?code\b|\bt3\.gg\b|\bt3tools\b|pingdotgg/i, 'the reference UI’s name or brand'],
 ];
 // The Claude Agent SDK is a normal npm dependency of rpf (proprietary license): npm installs it from Anthropic, and
@@ -149,7 +162,10 @@ const DEV_HOST_MARKERS: [RegExp, string][] = [
         'the host runtime',
     ],
     [/seed-template|seedPortal\(/, 'the demo seed'],
-    [/RP_PASSWORD=\S|james\.freund|dev189813|\.plans\//, 'local settings or internal references'],
+    [
+        new RegExp(/RP_PASSWORD=\S|james\.freund|dev189813|/.source + INTERNAL_PLANS),
+        'local settings or internal references',
+    ],
 ];
 for (const f of devHostFiles.filter((x) => /\.(js|json)$/.test(x))) {
     const text = readFileSync(join(ROOT, f), 'utf8');
@@ -195,7 +211,10 @@ const MARKERS: [RegExp, string][] = [
     [/seed-template|seedPortal\(/, 'the demo seed'],
     [/RP_PASSWORD=\S|james\.freund|dev189813/, 'local settings or credentials'],
     // Tool descriptions and help text are public: no internal plans, demo app names or repository paths.
-    [/\.plans\/|\bsaleswon\b|\bx_saw_|forge-f-test|TurboForge[\\/]react-portal/i, 'internal references'],
+    [
+        new RegExp(INTERNAL_PLANS + /|\bsaleswon\b|\bx_saw_|forge-f-test|TurboForge[\\/]react-portal/.source, 'i'),
+        'internal references',
+    ],
 ];
 for (const [re, what] of MARKERS) {
     const m = bundle.match(re);

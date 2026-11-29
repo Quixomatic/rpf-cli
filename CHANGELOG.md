@@ -3,15 +3,93 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
-## Unreleased
+## 0.3.3 (2026-11-29)
+
+Discovery, patterns, the catalog and the richer `describe_table` use React Portal 1.74+ on the instance; older
+instances get a fallback for each (see "Older instances keep working").
 
 ### Added
 
-- **References: `rpf refs` and the MCP's `ref_list`, `ref_read`, `ref_view`, `ref_add` and `ref_capture`.** Design
-  references live in the workspace's `references/` folder: `index.json` plus one folder per reference with its
-  `ref.json` (title, kind, source, license, notes, widths, a cached description). The folder is gitignored and never
-  pushed. Every reference starts as `study-only`: match the look and behavior, write your own code, never paste its
-  source. `own` allows porting, and `permissive` follows its license. The tools repeat the rule with every read.
+#### Orientation, templates and examples
+
+- **Orientation: `rpf orient` and the MCP `orientation` tool.** One document an agent reads before working: the hard
+  rules, the workspace (kind, portal, app, update set, pages, local components), the instance (React Portal version,
+  Forge API level, features, capabilities), the component anatomy card (files, `component.json` fields with the
+  `serverMode` file vs `server_mode` record spelling, `server.js`, `useServer` and its pending state, imports, the
+  stage), the examples index, a catalog summary (instance counts, key React Portal pieces per area, the host kit) and
+  a reading list. `--topic <id>` expands one block. Works offline; the instance catalog is cached in
+  `.forge/orientation.json`. The built-in skill's step 0 runs it, and Forge puts the same text in its system prompt.
+- **Orientation, live:** on React Portal 1.74+ the catalog block summarizes the instance's catalog (counts, the most
+  placed React Portal pieces per area, other apps by namespace, the host kit) and the pattern and data recipe blocks
+  list the instance's patterns (plus the workspace's), within the same token budgets. The cache key carries the
+  catalog and patterns hashes, so the text stays byte-identical until they change. The hard rules lead with
+  find_pattern → show_example → search_catalog, and the skill's "Look it up live" names the new commands.
+- **Per-kind component templates, one set for every path** (`rpf new component`, `rpf init --component --new`,
+  Forge's wizard and the MCP's new `scaffold_component`). A widget now starts with `main.tsx` (`useServer` with a
+  pending state), `server.js`, `options.schema.json`, `styles.css` and `placeable` + `serverMode: "on-demand"`;
+  layouts render `<Region>` and `<SidePanelRegion>` with CSS-only options; blocks use `useBlock()`.
+  `rpf new component --from <example>` (MCP `scaffold_component { from }`) starts from an example.
+- **The examples library** (`rpf examples`, `rpf examples show <id> [file]`, `rpf examples copy <id>`, MCP
+  `examples`): ten small, complete, original setups in the exact workspace formats. rpf's tests compile each one and
+  check every import, placed component id, option key and enum value against the API manifest.
+- `orientation`, `examples` and `scaffold_component` keep working while the instance is unreachable or Forge is off.
+
+#### Discovery: data, patterns and the catalog
+
+- **Data discovery, as the signed-in user and read-only.** New MCP tools `data_find_tables`, `data_relations`,
+  `data_query`, `data_sample`, `data_stats`, `data_graphql` and `data_table_api`. On React Portal 1.74+
+  `describe_table` also returns the extends chain, the display field, choice labels, reference qualifier kinds and
+  `canWrite` / `canCreate` (`include` keeps only the extras you name). CLI:
+  `rpf data tables|table|query|sample|relations|stats|graphql`.
+  - `data_query` checks every term of an encoded query and lists the ones on fields that don't exist
+    (`invalidTerms`). The platform drops those silently, so a filter that "works" may return everything.
+  - Rows are capped (20, samples 5, strings 200 characters, 24 KB). Password, encrypted and journal values are never
+    returned, and record values only come back while the instance's `x_312987_portal.forge.record_samples` allows
+    them (off: counts and field presence, GraphQL shape only, stats without group values).
+  - `data_graphql` refuses mutations and subscriptions before sending anything.
+- **Patterns: `find_pattern` and `show_example`** (CLI: `rpf patterns <intent>`,
+  `rpf patterns show <id | portal:route>`). `find_pattern` ranks the instance's patterns collection plus the
+  workspace's own `patterns/*.md` for what you are building, with a boost for each pattern's intents, and returns the
+  primitives, data, real example pages and the first pitfalls; UI patterns come first, then the best data recipe.
+  `show_example` opens the example page live: layout and options, regions, every placement with its component and
+  full options, the portal-wide chrome, and each component's summary, option keys and how code uses it. Patterns are
+  cached per instance and React Portal version (`.forge/patterns.json` in a workspace, rpf's home otherwise).
+- **The catalog: `search_catalog` and `where_used`** (CLI: `rpf catalog [words]`, `rpf usage <component>`).
+  `search_catalog` ranks the host kit and every component record by meaning, over names, exports, props, option keys,
+  areas and summaries, with a small synonym list ("modal" finds `components:dialog`, "grid of records" finds
+  `app/data-table`, "kanban" finds the record board, "toast" finds sonner); each hit says how code uses it. The
+  catalog is cached per instance and version (`.forge/catalog.json`; `refresh` / `--refresh` refetches). `where_used`
+  lists real placements with their options.
+- **`lookup_api` falls back to the component record** for components the API manifest doesn't describe (other apps'
+  components): exports and option keys from `describe_component`, marked `source: describe_component`.
+- **Older instances keep working.** Without the 1.74 features, `data_query` and `data_sample` use the Table API
+  (marked `validated: false`, no term validation), `data_find_tables` reads `sys_db_object` (admins), the catalog is
+  rpf's bundled host-kit list plus `GET /components`, `where_used` searches the workspace's `portal.mjs`, and
+  `find_pattern` searches the workspace's `patterns/`. Every fallback says so.
+
+#### Plans
+
+- **`rpf plan check <file>` and the MCP's `plan_check_file`.** A plan is `.plans/<slug>.md` with
+  `<!-- forge-plan -->` on its first line, a `# title` and conventional sections (Summary, References, Pages,
+  Components, Data, Phases, Parity checklist, Out of scope). The check runs the same rules Forge applies before
+  Approve:
+  - every Pages row names a pattern id find_pattern knows, or `new:` with a reason of 8+ words;
+  - every new component has a kind, a reason and the example or template it starts from;
+  - every encoded query is run through data_query (read-only, as you) and has no invalid terms;
+  - every parity item names a reference in `references/index.json` and a width;
+  - phase and item ids are unique.
+
+  Problems come back by line (errors block approval, exit code 1). `--offline` (or no instance) turns the pattern and
+  query checks into warnings. `--json` prints the report. The MCP's default instructions now say that bigger builds
+  start with a plan checked this way.
+
+#### References
+
+- **`rpf refs` and the MCP's `ref_list`, `ref_read`, `ref_view`, `ref_add` and `ref_capture`.** Design references
+  live in the workspace's `references/` folder: `index.json` plus one folder per reference with its `ref.json` (title,
+  kind, source, license, notes, widths, a cached description). The folder is gitignored and never pushed. Every
+  reference starts as `study-only`: match the look and behavior, write your own code, never paste its source. `own`
+  allows porting, and `permissive` follows its license. The tools repeat the rule with every read.
   - `rpf refs add <files…>` copies files into a new reference (images make an image reference). `--link <folder>`
     links a source folder instead of copying it. `rpf refs set` changes the title, license or notes, and
     `rpf refs remove` deletes the folder but never touches a linked one. `--json` everywhere.
@@ -29,7 +107,45 @@ level (`rpf doctor`), not the version number.
     session minted from the profile, as `rpf dev` does. A sign-in that can't open a UI session gets a message to use a
     screenshot instead. `ref_add` keeps files (chat attachments, workspace files) as a reference.
   - Everything works without the instance except instance captures.
-- **`rpf forge`: attachments in the composer, the reference app's way.**
+- **`references/` and `.plans/` stay local.** The workspace engine (status, push, pull) and `rpf dev`'s watcher skip
+  both folders, and the `.gitignore` extra of `rpf init`, `rpf init --component` and Forge's wizard ignores them.
+
+#### `rpf forge`
+
+- **Orientation in the system prompt.** The agent's system prompt carries the orientation as its second layer
+  (instead of the short guide), on both the Claude subscription and BYOK paths, so the component anatomy reaches the
+  agent without a lookup. `scaffold_component` and `dev_stage` load up front; scaffolded files go into the edit ledger
+  (undo, diffs) without an approval, like `write_file`. New rules: new components start from `scaffold_component`,
+  and component workspaces are previewed on the stage (`dev_stage`, then `dev_open` route `stage`) before the summary.
+- **Discovery tools.** `find_pattern`, `show_example`, `search_catalog`, `data_find_tables`, `describe_table` and
+  `data_query` are sent on every request (`search_catalog` replaces `list_components`, which stays loadable); the
+  other discovery tools load on demand, and `find_pattern` loads up front in Claude sessions. All of them are reads
+  (no approval). New rules: before creating a component or a page, call `find_pattern` and open the best example with
+  `show_example`, and check every encoded query with `data_query`. Work rows name what was searched or which table
+  was read or sampled ("Queried incident", "Found patterns for my hr cases").
+- **Plans, the way the reference app does them.** By default, the agent writes a plan file in normal (Build) mode for
+  anything bigger than a small change, then stops.
+  - The plan shows as the reference app's plan card, rendering the file's current content with its path and
+    "Revised 2×". The card's **Review** and **Edit** open the file in the File tab, where line comments go back to the
+    agent as review comments.
+  - **Approve and build** (or "in a new chat") runs the checks first: errors disable it, and "Approve anyway" records
+    them on the plan. Approve stores the file's hash and sends `PLEASE IMPLEMENT PHASE 1 OF THIS PLAN (<path>):` with
+    the plan. The checks also come back in the agent's write result, so it fixes them itself.
+  - While building, the agent ticks items in the file, and the next phase starts by itself once a phase's items are
+    all done (auto-continue). Auto-continue stops on a failed turn, a pending approval or question, Stop, a failed
+    workspace_check, an edit to the approved plan that goes beyond ticked boxes and `>` notes ("Changed since
+    approval", approve again), or "Pause after each phase".
+  - A plan from another file supersedes the chat's draft. The sidebar shows the reference app's violet **Plan Ready**,
+    and a pinned **Build plan** tab tracks phases, items, the parity checklist and problems across turns.
+- **Plan mode** (the Build / Plan chip in the composer, or `/plan`). It mirrors the reference app's interaction mode
+  on both connection kinds. In Claude chats, the session runs with permission mode `plan` and ExitPlanMode; Forge
+  captures the plan, saves it to `.plans/<slug>.md` and denies the call with the reference app's "captured" text. In
+  other models' chats, the write tools are removed, a plan-mode instruction joins the system prompt, and
+  `propose_plan` is the capture point. Commands outside the read-only list are refused in plan mode, on both. Approve
+  switches the chat back to Build mode.
+- **The todo list.** BYOK models get a `todo` tool, and Claude's TodoWrite renders the same way: the reference app's
+  quiet "Tasks 3/7 · current step" row, which expands to the ✓ ◉ ○ list.
+- **Attachments in the composer, the reference app's way.**
   - Paste, drop or pick files (the paperclip is live). The limits are the reference app's: 100 per message, 10 MB
     per image, 80 MB of images per message, 50 MB per file, GIF/JPEG/PNG/WebP sent as images.
   - A paste of 32 KB or more is folded into `pasted-text.txt`. Ctrl/Cmd+Shift+V keeps it inline.
@@ -41,7 +157,7 @@ level (`rpf doctor`), not the version number.
     note instead. The agent's read tools can open the attachment folder, read-only.
   - The newest message's images always stay in context; older ones count with the screenshots.
   - Each attachment has **Save to references**, which copies it into `references/<id>/`.
-- **`rpf forge`: the References tab** (right panel), in the Files tab's look.
+- **The References tab** (right panel), in the Files tab's look.
   - A thumbnail grid. **Add**: files, a folder link (typed path), or **Capture a URL** with widths, light and dark,
     and "Page of the instance". Captures you start run without asking.
   - A reference opens to its images by width and mode, title, the license select, notes for the agent, its source,
@@ -50,113 +166,19 @@ level (`rpf doctor`), not the version number.
   - A mentioned reference goes to the model as a `[Reference: title; ref=id]` marker plus a `<forge_context>` envelope
     after the message, the reference app's context records with tags escaped. The envelope carries the kind, license
     rule, files, notes and description.
-- **`rpf forge`: the agent's external captures ask every time.** `ref_capture` of an external URL is an approval row
-  on both connection kinds ("Capture https://… at 1440 and 390?"), never "always allow". A page of the instance runs,
-  like the agent browser. `ref_capture` and `ref_add` also work in plan mode.
-- **`rpf forge`: image descriptions for models without vision.**
+- **The agent's external captures ask every time.** `ref_capture` of an external URL is an approval row on both
+  connection kinds ("Capture https://… at 1440 and 390?"), never "always allow". A page of the instance runs, like the
+  agent browser. `ref_capture` and `ref_add` also work in plan mode.
+- **Image descriptions for models without vision.**
   - When a model that can't see images calls `ref_view`, the image is left out. The vision helper model (Settings ›
     Models: the project's helper, else the default helper, else the chat's model; it must accept images) describes
     the image once, and the text is cached in `ref.json`.
   - The References tab has **Describe** / **Again**. Each description is an "Image descriptions" row in Usage.
-
-- **Plans: `rpf plan check <file>` and the MCP's `plan_check_file`.** A plan is `.plans/<slug>.md` with
-  `<!-- forge-plan -->` on its first line, a `# title` and conventional sections (Summary, References, Pages, Components,
-  Data, Phases, Parity checklist, Out of scope). The check runs the same rules Forge applies before Approve: every Pages
-  row names a pattern id find_pattern knows, or `new:` with a reason of 8+ words; every new component has a kind, a
-  reason and the example or template it starts from; every encoded query is run through data_query (read-only, as
-  you) and has no invalid terms; every parity item names a reference in `references/index.json` and a width; phase and
-  item ids are unique. Problems come back by line (errors block approval, exit code 1). `--offline` (or no instance)
-  turns the pattern and query checks into warnings. `--json` prints the report. The MCP's default instructions now say
-  that bigger builds start with a plan checked this way.
-- **`rpf forge`: plans, the way the reference app does them.** By default, the agent writes a plan file in normal (Build)
-  mode for anything bigger than a small change, then stops. The plan shows as the reference app's plan card, rendering
-  the file's current content with its path and "Revised 2×". The card's **Review** and **Edit** open the file in the
-  File tab, where line comments go back to the agent as review comments. **Approve and build** (or "in a new chat")
-  runs the checks first: errors disable it, and "Approve anyway" records them on the plan. Approve stores the file's
-  hash and sends `PLEASE IMPLEMENT PHASE 1 OF THIS PLAN (<path>):` with the plan. The checks also come back in the
-  agent's write result, so it fixes them itself. While building, the agent ticks items in the file, and the next
-  phase starts by itself once a phase's items are all done (auto-continue). Auto-continue stops on a failed turn, a
-  pending approval or question, Stop, a failed workspace_check, an edit to the approved plan that goes beyond ticked
-  boxes and `>` notes ("Changed since approval", approve again), or "Pause after each phase". A plan from another file
-  supersedes the chat's draft. The sidebar shows the reference app's violet **Plan Ready**, and a pinned **Build plan**
-  tab tracks phases, items, the parity checklist and problems across turns.
-- **`rpf forge`: plan mode** (the Build / Plan chip in the composer, or `/plan`). It mirrors the reference app's
-  interaction mode on both connection kinds. In Claude chats, the session runs with permission mode `plan` and
-  ExitPlanMode. Forge captures the plan, saves it to `.plans/<slug>.md` and denies the call with the reference app's
-  "captured" text. In other models' chats, the write tools are removed, a plan-mode instruction joins the system prompt,
-  and `propose_plan` is the capture point. Commands outside the read-only list are refused in plan mode, on both. Approve
-  switches the chat back to Build mode.
-- **`rpf forge`: the todo list.** BYOK models get a `todo` tool, and Claude's TodoWrite renders the same way: the
-  reference app's quiet "Tasks 3/7 · current step" row, which expands to the ✓ ◉ ○ list.
-- **`references/` and `.plans/` stay local.** The workspace engine (status, push, pull) and `rpf dev`'s watcher skip
-  both folders, and the `.gitignore` extra of `rpf init`, `rpf init --component` and Forge's wizard ignores them.
-
-- **Data discovery, as the signed-in user and read-only.** New MCP tools `data_find_tables`, `data_relations`,
-  `data_query`, `data_sample`, `data_stats`, `data_graphql` and `data_table_api`, and `describe_table` now returns the
-  extends chain, the display field, choice labels, reference qualifier kinds and `canWrite` / `canCreate` on React
-  Portal 1.74+ (`include` keeps only the extras you name). `data_query` checks every term of an encoded query and lists
-  the ones on fields that don't exist (`invalidTerms`; the platform drops them silently, so a filter that "works" may
-  return everything). Rows are capped (20, samples 5, strings 200 characters, 24 KB), password, encrypted and journal
-  values are never returned, and record values only come back while the instance's
-  `x_312987_portal.forge.record_samples` allows them (off: counts and field presence, GraphQL shape only, stats
-  without group values). `data_graphql` refuses mutations and subscriptions before sending anything. CLI:
-  `rpf data tables|table|query|sample|relations|stats|graphql`.
-- **Patterns: `find_pattern` and `show_example`** (CLI: `rpf patterns <intent>`, `rpf patterns show <id | portal:route>`).
-  `find_pattern` ranks the instance's patterns collection plus the workspace's own `patterns/*.md` for what you are
-  building, with a boost for each pattern's intents, and returns the primitives, data, real example pages and the
-  first pitfalls; UI patterns come first, then the best data recipe. `show_example` opens the example page live:
-  layout and options, regions, every placement with its component and full options, the portal-wide chrome, and each
-  component's summary, option keys and how code uses it. Patterns are cached per instance and React Portal version
-  (`.forge/patterns.json` in a workspace, rpf's home otherwise).
-- **The catalog: `search_catalog` and `where_used`** (CLI: `rpf catalog [words]`, `rpf usage <component>`).
-  `search_catalog` ranks the host kit and every component record by meaning, over names, exports, props, option keys,
-  areas and summaries, with a small synonym list ("modal" finds `components:dialog`, "grid of records" finds
-  `app/data-table`, "kanban" finds the record board, "toast" finds sonner); each hit says how code uses it. The
-  catalog is cached per instance and version (`.forge/catalog.json`; `refresh` / `--refresh` refetches). `where_used`
-  lists real placements with their options.
-- **`lookup_api` falls back to the component record** for components the API manifest doesn't describe (other apps'
-  components): exports and option keys from `describe_component`, marked `source: describe_component`.
-- **Older instances keep working.** Without the 1.74 features, `data_query` and `data_sample` use the Table API
-  (marked `validated: false`, no term validation), `data_find_tables` reads `sys_db_object` (admins), the catalog is
-  rpf's bundled host-kit list plus `GET /components`, `where_used` searches the workspace's `portal.mjs`, and
-  `find_pattern` searches the workspace's `patterns/`. Every fallback says so.
-- **Orientation, live:** on React Portal 1.74+ the catalog block summarizes the instance's catalog (counts, the most
-  placed React Portal pieces per area, other apps by namespace, the host kit) and the pattern and data recipe blocks
-  list the instance's patterns (plus the workspace's), within the same token budgets; the cache key carries the catalog
-  and patterns hashes, so the text stays byte-identical until they change. The hard rules lead with
-  find_pattern → show_example → search_catalog, and the skill's "Look it up live" names the new commands.
-- **`rpf forge`:** `find_pattern`, `show_example`, `search_catalog`, `data_find_tables`, `describe_table` and
-  `data_query` are sent on every request (`search_catalog` replaces `list_components`, which stays loadable); the other
-  discovery tools load on demand, and `find_pattern` loads up front in Claude sessions. All of them are reads (no
-  approval). New rules: before creating a component or a page, call `find_pattern` and open the best example with
-  `show_example`, and check every encoded query with `data_query`. Work rows name what was searched or which table was
-  read or sampled ("Queried incident", "Found patterns for my hr cases").
-- **Orientation: `rpf orient` and the MCP `orientation` tool.** One document an agent reads before working: the hard
-  rules, the workspace (kind, portal, app, update set, pages, local components), the instance (React Portal version,
-  Forge API level, features, capabilities), the component anatomy card (files, `component.json` fields with the
-  `serverMode` file vs `server_mode` record spelling, `server.js`, `useServer` and its pending state, imports, the
-  stage), the examples index, a catalog summary (instance counts, key React Portal pieces per area, the host kit) and
-  a reading list. `--topic <id>` expands one block. Works offline; the instance catalog is cached in
-  `.forge/orientation.json`. The built-in skill's step 0 runs it, and Forge puts the same text in its system prompt.
-- **Per-kind component templates, one set for every path** (`rpf new component`, `rpf init --component --new`,
-  Forge's wizard and the MCP's new `scaffold_component`). A widget now starts with `main.tsx` (`useServer` with a
-  pending state), `server.js`, `options.schema.json`, `styles.css` and `placeable` + `serverMode: "on-demand"`;
-  layouts render `<Region>` and `<SidePanelRegion>` with CSS-only options; blocks use `useBlock()`.
-  `rpf new component --from <example>` (MCP `scaffold_component { from }`) starts from an example.
-- **The examples library** (`rpf examples`, `rpf examples show <id> [file]`, `rpf examples copy <id>`, MCP
-  `examples`): ten small, complete, original setups in the exact workspace formats. rpf's tests compile each one and
-  check every import, placed component id, option key and enum value against the API manifest.
-- `orientation`, `examples` and `scaffold_component` keep working while the instance is unreachable or Forge is off.
-- **`rpf forge`:** the agent's system prompt carries the orientation as its second layer (instead of the short
-  guide), on both the Claude subscription and BYOK paths, so the component anatomy reaches the agent without a
-  lookup. `scaffold_component` and `dev_stage` load up front; scaffolded files go into the edit ledger (undo, diffs)
-  without an approval, like `write_file`. New rules: new components start from `scaffold_component`, and component
-  workspaces are previewed on the stage (`dev_stage`, then `dev_open` route `stage`) before the summary.
-- **`rpf forge`: the in-app updater.** The sidebar footer's update button checks 15 s after start and then every
-  4 hours (scheduled checks reuse rpf's update cache when it is under 4 hours old, so the CLI notice and Forge share one
-  registry call; Check for updates always asks). It spins while checking, offers an available update (click installs it
-  with `rpf update`'s command and streams the output), then asks before restarting Forge into the new version on the
-  same port and run key, so open tabs reconnect and reload. Failures come back as toasts and "Click to retry"
+- **The in-app updater.** The sidebar footer's update button checks 15 s after start and then every 4 hours
+  (scheduled checks reuse rpf's update cache when it is under 4 hours old, so the CLI notice and Forge share one
+  registry call; Check for updates always asks). It spins while checking, offers an available update (click installs
+  it with `rpf update`'s command and streams the output), then asks before restarting Forge into the new version on
+  the same port and run key, so open tabs reconnect and reload. Failures come back as toasts and "Click to retry"
   tooltips. `RPF_NO_UPDATE_CHECK`, `NO_UPDATE_NOTIFIER` and `defaults.updateCheck: false` turn it off (the button
   says why), also while Forge runs.
 - **Updating while rpf runs:** before installing, Forge stops its preview servers, esbuild's service, the projects'

@@ -71,14 +71,17 @@ const DEV_HOST_FILE =
 // Forge's build (rpf forge), as check-pack.ts allows it: the server bundle, the client and its notices.
 const FORGE_FILE =
     /^assets\/forge-app\/(server\.mjs|THIRD_PARTY_NOTICES\.txt|app\/(index\.html|favicon\.svg|assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)))$/;
+// The examples library, as check-pack.ts allows it: index.json and one folder per example, text files only.
+const EXAMPLE_FILE = /^examples\/(index\.json|[a-z0-9-]+\/[A-Za-z0-9@_./-]+\.(md|tsx|ts|js|mjs|json|css))$/;
 const allowed = (f: string) =>
     ['dist/cli.mjs', 'LICENSE', 'README.md', 'CHANGELOG.md', 'package.json'].includes(f) ||
     /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$/.test(f) ||
     /^assets\/react-portal-lockup(-on-dark)?\.svg$/.test(f) ||
     DEV_HOST_FILE.test(f) ||
-    FORGE_FILE.test(f);
+    FORGE_FILE.test(f) ||
+    EXAMPLE_FILE.test(f);
 ok(
-    `tarball: ${files.length} files, ${(packed.size / 1024).toFixed(0)} KB (only the bundle, the dev host, Forge, skills, README art, LICENSE, README, CHANGELOG, package.json)`,
+    `tarball: ${files.length} files, ${(packed.size / 1024).toFixed(0)} KB (only the bundle, the dev host, Forge, examples, skills, README art, LICENSE, README, CHANGELOG, package.json)`,
     files.every(allowed) && !files.some((f) => /^(src|scripts|test|node_modules)\//.test(f)),
     files.filter((f) => !allowed(f)).join('\n')
 );
