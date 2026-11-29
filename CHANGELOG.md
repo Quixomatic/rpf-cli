@@ -7,6 +7,46 @@ level (`rpf doctor`), not the version number.
 
 ### Added
 
+- **Data discovery, as the signed-in user and read-only.** New MCP tools `data_find_tables`, `data_relations`,
+  `data_query`, `data_sample`, `data_stats`, `data_graphql` and `data_table_api`, and `describe_table` now returns the
+  extends chain, the display field, choice labels, reference qualifier kinds and `canWrite` / `canCreate` on React
+  Portal 1.74+ (`include` keeps only the extras you name). `data_query` checks every term of an encoded query and lists
+  the ones on fields that don't exist (`invalidTerms`; the platform drops them silently, so a filter that "works" may
+  return everything). Rows are capped (20, samples 5, strings 200 characters, 24 KB), password, encrypted and journal
+  values are never returned, and record values only come back while the instance's
+  `x_312987_portal.forge.record_samples` allows them (off: counts and field presence, GraphQL shape only, stats
+  without group values). `data_graphql` refuses mutations and subscriptions before sending anything. CLI:
+  `rpf data tables|table|query|sample|relations|stats|graphql`.
+- **Patterns: `find_pattern` and `show_example`** (CLI: `rpf patterns <intent>`, `rpf patterns show <id | portal:route>`).
+  `find_pattern` ranks the instance's patterns collection plus the workspace's own `patterns/*.md` for what you are
+  building, with a boost for each pattern's intents, and returns the primitives, data, real example pages and the
+  first pitfalls; UI patterns come first, then the best data recipe. `show_example` opens the example page live:
+  layout and options, regions, every placement with its component and full options, the portal-wide chrome, and each
+  component's summary, option keys and how code uses it. Patterns are cached per instance and React Portal version
+  (`.forge/patterns.json` in a workspace, rpf's home otherwise).
+- **The catalog: `search_catalog` and `where_used`** (CLI: `rpf catalog [words]`, `rpf usage <component>`).
+  `search_catalog` ranks the host kit and every component record by meaning, over names, exports, props, option keys,
+  areas and summaries, with a small synonym list ("modal" finds `components:dialog`, "grid of records" finds
+  `app/data-table`, "kanban" finds the record board, "toast" finds sonner); each hit says how code uses it. The
+  catalog is cached per instance and version (`.forge/catalog.json`; `refresh` / `--refresh` refetches). `where_used`
+  lists real placements with their options.
+- **`lookup_api` falls back to the component record** for components the API manifest doesn't describe (other apps'
+  components): exports and option keys from `describe_component`, marked `source: describe_component`.
+- **Older instances keep working.** Without the 1.74 features, `data_query` and `data_sample` use the Table API
+  (marked `validated: false`, no term validation), `data_find_tables` reads `sys_db_object` (admins), the catalog is
+  rpf's bundled host-kit list plus `GET /components`, `where_used` searches the workspace's `portal.mjs`, and
+  `find_pattern` searches the workspace's `patterns/`. Every fallback says so.
+- **Orientation, live:** on React Portal 1.74+ the catalog block summarizes the instance's catalog (counts, the most
+  placed React Portal pieces per area, other apps by namespace, the host kit) and the pattern and data recipe blocks
+  list the instance's patterns (plus the workspace's), within the same token budgets; the cache key carries the catalog
+  and patterns hashes, so the text stays byte-identical until they change. The hard rules lead with
+  find_pattern → show_example → search_catalog, and the skill's "Look it up live" names the new commands.
+- **`rpf forge`:** `find_pattern`, `show_example`, `search_catalog`, `data_find_tables`, `describe_table` and
+  `data_query` are sent on every request (`search_catalog` replaces `list_components`, which stays loadable); the other
+  discovery tools load on demand, and `find_pattern` loads up front in Claude sessions. All of them are reads (no
+  approval). New rules: before creating a component or a page, call `find_pattern` and open the best example with
+  `show_example`, and check every encoded query with `data_query`. Work rows name what was searched or which table was
+  read or sampled ("Queried incident", "Found patterns for my hr cases").
 - **Orientation: `rpf orient` and the MCP `orientation` tool.** One document an agent reads before working: the hard
   rules, the workspace (kind, portal, app, update set, pages, local components), the instance (React Portal version,
   Forge API level, features, capabilities), the component anatomy card (files, `component.json` fields with the
