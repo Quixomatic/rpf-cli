@@ -243,6 +243,12 @@ try {
     const transport = new StdioClientTransport({ command: cmd, args, env, cwd: WS, stderr: 'pipe' });
     const client = new Client({ name: 'compare-test', version: '0' });
     await client.connect(transport);
+    const rpfVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+    ok(
+        "mcp: serverInfo reports rpf's version",
+        client.getServerVersion()?.version === rpfVersion,
+        client.getServerVersion()
+    );
     const tools = (await client.listTools()).tools;
     const names = tools.map((t) => t.name);
     ok(

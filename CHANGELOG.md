@@ -126,6 +126,19 @@ level (`rpf doctor`), not the version number.
 - The capture browser's `card` landmark now means a card itself (`card`, `case-card`), not a container of cards
   (`cards`).
 
+### Fixed
+
+- **Forge, Claude subscription chats: edits are recorded under the right turn.** The PreToolUse / PostToolUse hooks
+  belong to the Claude session, which outlives the turn that opened it. They kept that first turn's id, so a write on
+  any later turn of the same session went into the ledger under the wrong turn, and per-turn undo, the turn's diff and
+  rewind missed it. The hooks (and plan captures and plan-file records) now read the session's current turn, which is
+  set when each turn starts. A replay test runs two turns on one session and checks each turn's ledger record.
+- **Forge: a newly opened tab scrolls into view.** When an "Agent: …" tab (or any tab) opened or became active in a
+  crowded right-panel tab strip, it could sit off-screen. The strip now scrolls the active tab into view, as the
+  reference app's tab strip does.
+- **`rpf mcp` reports rpf's version.** The MCP `serverInfo` said `forge 0.3.0` (forge-mcp's internal version). It now
+  reports rpf's own version, taken from its package.json at build time.
+
 ## 0.3.3 (2026-11-29)
 
 Discovery, patterns, the catalog and the richer `describe_table` use React Portal 1.74+ on the instance; older
