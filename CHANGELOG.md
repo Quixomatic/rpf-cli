@@ -3,59 +3,9 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
-## Unreleased
+## 0.3.4 (2026-11-29)
 
 ### Added
-
-#### Parallel agents (sub-agents)
-
-- **Forge: sub-agents, the way the reference app runs them.** A sub-agent is a child chat (`<chat id>:<task id>`) that
-  is never listed in the sidebar and is deleted with its parent. The parent keeps a status record for each one (title,
-  role, owned paths, model, status, progress, final report, times). Statuses use the reference app's values (pending,
-  running, waiting, completed, failed, cancelled, interrupted), and every change reaches the browser live.
-- **Claude subscription chats** can start Claude Code's own sub-agents. Agent / Task are no longer blocked. Forge passes
-  two agent types: `researcher` (reads and reports, Haiku) and `builder` (writes only the paths named on its prompt's
-  `Owns:` line, Sonnet). Each child registers on `task_started`. Its frames go to its own chat by
-  `parent_tool_use_id`, and frames that arrive before `task_started` wait until it registers. `task_progress` and
-  `task_notification` update its status. A child still running when the parent's turn ends is marked interrupted.
-  The `SubagentStart` hook gives each child its role, its owned paths and the orientation. Sub-agents run in the
-  foreground, in the shared folder (no worktrees), and the Agent call's result is the child's final report.
-- **BYOK chats** get the `delegate { title, prompt, role, owns?, model?, completionWake? }` and `wait_agents { ids? }`
-  tools. A delegated child runs on its own, with the same system layers and its role's tools, and ends with a final
-  report. When the parent is idle, finished reports wake it (`completionWake: always`, or `settled_only` to wait until
-  every child has finished). At most 4 sub-agents run at once per project.
-- **Path ownership instead of worktrees.** A build sub-agent writes only inside its `owns` globs (normally
-  `components/@<ns>/<key>/**`), and a researcher writes nothing. `portal.mjs`, `themes/`, `forge.workspace.json`,
-  `.plans/`, workspace writes, `plan_check` and pushes stay with the parent. Forge's file tools, the Claude gate and the
-  MCP wrapper (`scaffold_component` too) all enforce this. A refused write tells the child "owned by the parent; report
-  it instead". Two running sub-agents can never own overlapping paths.
-- **One agent browser page per sub-agent.** Each child's `dev_*` (and `ref_compare`) calls use its own page of the
-  project's browser, and Forge pins the page key so the model can't change it.
-- **Sub-agent work in the ledger and usage.** A child's edits carry the parent's chat and turn, so undoing the parent's
-  turn (or rewinding it) undoes the children's edits too, and the Diff tab's chat scope includes them. Each child gets
-  a usage row under its parent. A Claude child's tokens are already counted in the parent's turn, so they aren't counted
-  twice. The parent's cost includes its BYOK children.
-- **UI, following the reference app.** Sub-agents started together show as one "2 subagents" row with avatars, live
-  status and elapsed time. A single sub-agent shows as one row with its latest progress or its report's first line.
-  Clicking a row opens the child in a right-panel tab ("Agent: <title>"). That tab shows the child's timeline, with a
-  bar in place of the composer: model, role, status, "Runs on its own", Stop, and Open parent (when you're viewing it
-  outside the parent). A child's pending approval appears above the parent's composer ("Approval needed from <title>")
-  and is answered there, and the parent's sidebar row shows Approval. When finished reports wake the parent, they show
-  as a system row instead of a user message. The Build plan tab's owner badges show the matching sub-agent's status and
-  open it.
-
-#### CLI and MCP (for Claude Code with `rpf mcp` or the `rpf` CLI)
-
-- **Ownership rules in the plan check** (`rpf plan check`, the MCP's `plan_check_file`, Forge's plan card) add two
-  warnings: `owner_parent_only`, when a sub-agent owns an item about portal.mjs, themes, the manifest, plans or pushes;
-  and `owner_overlap`, when two sub-agents own the same component. The plan format says the owner is `parent` or a
-  sub-agent's name.
-- **`dev_*` page keys.** `dev_open`, `dev_act`, `dev_screenshot`, `dev_inspect`, `dev_eval` and `dev_wait_idle` take an
-  optional `page` argument, and `FORGE_DEV_PAGE_KEY` sets a session's default page. Parallel agents each drive their
-  own page of the one agent browser instead of moving each other's.
-- **The MCP instructions** describe how to split a build across your own sub-agents in Claude Code: one component
-  folder and one page key each, portal.mjs, themes, the manifest, plans and pushes kept by the main agent, and page
-  or theme changes proposed in each sub-agent's report.
 
 #### Compare with references and the parity checklist
 
@@ -125,6 +75,56 @@ level (`rpf doctor`), not the version number.
   source values before it looks at pixels.
 - The capture browser's `card` landmark now means a card itself (`card`, `case-card`), not a container of cards
   (`cards`).
+
+#### Parallel agents (sub-agents)
+
+- **Forge: sub-agents, the way the reference app runs them.** A sub-agent is a child chat (`<chat id>:<task id>`) that
+  is never listed in the sidebar and is deleted with its parent. The parent keeps a status record for each one (title,
+  role, owned paths, model, status, progress, final report, times). Statuses use the reference app's values (pending,
+  running, waiting, completed, failed, cancelled, interrupted), and every change reaches the browser live.
+- **Claude subscription chats** can start Claude Code's own sub-agents. Agent / Task are no longer blocked. Forge passes
+  two agent types: `researcher` (reads and reports, Haiku) and `builder` (writes only the paths named on its prompt's
+  `Owns:` line, Sonnet). Each child registers on `task_started`. Its frames go to its own chat by
+  `parent_tool_use_id`, and frames that arrive before `task_started` wait until it registers. `task_progress` and
+  `task_notification` update its status. A child still running when the parent's turn ends is marked interrupted.
+  The `SubagentStart` hook gives each child its role, its owned paths and the orientation. Sub-agents run in the
+  foreground, in the shared folder (no worktrees), and the Agent call's result is the child's final report.
+- **BYOK chats** get the `delegate { title, prompt, role, owns?, model?, completionWake? }` and `wait_agents { ids? }`
+  tools. A delegated child runs on its own, with the same system layers and its role's tools, and ends with a final
+  report. When the parent is idle, finished reports wake it (`completionWake: always`, or `settled_only` to wait until
+  every child has finished). At most 4 sub-agents run at once per project.
+- **Path ownership instead of worktrees.** A build sub-agent writes only inside its `owns` globs (normally
+  `components/@<ns>/<key>/**`), and a researcher writes nothing. `portal.mjs`, `themes/`, `forge.workspace.json`,
+  `.plans/`, workspace writes, `plan_check` and pushes stay with the parent. Forge's file tools, the Claude gate and the
+  MCP wrapper (`scaffold_component` too) all enforce this. A refused write tells the child "owned by the parent; report
+  it instead". Two running sub-agents can never own overlapping paths.
+- **One agent browser page per sub-agent.** Each child's `dev_*` (and `ref_compare`) calls use its own page of the
+  project's browser, and Forge pins the page key so the model can't change it.
+- **Sub-agent work in the ledger and usage.** A child's edits carry the parent's chat and turn, so undoing the parent's
+  turn (or rewinding it) undoes the children's edits too, and the Diff tab's chat scope includes them. Each child gets
+  a usage row under its parent. A Claude child's tokens are already counted in the parent's turn, so they aren't counted
+  twice. The parent's cost includes its BYOK children.
+- **UI, following the reference app.** Sub-agents started together show as one "2 subagents" row with avatars, live
+  status and elapsed time. A single sub-agent shows as one row with its latest progress or its report's first line.
+  Clicking a row opens the child in a right-panel tab ("Agent: <title>"). That tab shows the child's timeline, with a
+  bar in place of the composer: model, role, status, "Runs on its own", Stop, and Open parent (when you're viewing it
+  outside the parent). A child's pending approval appears above the parent's composer ("Approval needed from <title>")
+  and is answered there, and the parent's sidebar row shows Approval. When finished reports wake the parent, they show
+  as a system row instead of a user message. The Build plan tab's owner badges show the matching sub-agent's status and
+  open it.
+
+#### Sub-agents in the CLI and MCP (for Claude Code with `rpf mcp` or the `rpf` CLI)
+
+- **Ownership rules in the plan check** (`rpf plan check`, the MCP's `plan_check_file`, Forge's plan card) add two
+  warnings: `owner_parent_only`, when a sub-agent owns an item about portal.mjs, themes, the manifest, plans or pushes;
+  and `owner_overlap`, when two sub-agents own the same component. The plan format says the owner is `parent` or a
+  sub-agent's name.
+- **`dev_*` page keys.** `dev_open`, `dev_act`, `dev_screenshot`, `dev_inspect`, `dev_eval` and `dev_wait_idle` take an
+  optional `page` argument, and `FORGE_DEV_PAGE_KEY` sets a session's default page. Parallel agents each drive their
+  own page of the one agent browser instead of moving each other's.
+- **The MCP instructions** describe how to split a build across your own sub-agents in Claude Code: one component
+  folder and one page key each, portal.mjs, themes, the manifest, plans and pushes kept by the main agent, and page
+  or theme changes proposed in each sub-agent's report.
 
 ### Fixed
 
