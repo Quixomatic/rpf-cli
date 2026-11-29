@@ -5,6 +5,15 @@ level (`rpf doctor`), not the version number.
 
 ## Unreleased
 
+### Changed
+
+- **Right-panel tabs work like T3's.** When tabs overflow, "Scroll tabs left/right" buttons appear (about 75% of the
+  strip per click, disabled at each end), the edges fade, a vertical wheel scrolls the strip sideways and the active tab
+  scrolls into view. Tabs drag to reorder (Shift+click selects a group; Escape clears it), and the order is saved.
+- **Pinned tabs.** Build plan (while there's a plan), Preview, Agent, Diff, Files and Push plan are pinned by default:
+  no close button, and the close-many menu items skip them. Right-click → Unpin tab makes one closable; Pin tab pins it
+  again. Opening a file no longer hides the Files tab while it's pinned.
+
 ### Fixed
 
 - **Phases no longer stall on links to later pages.** Auto-continue paused whenever `workspace_check` failed, even when
