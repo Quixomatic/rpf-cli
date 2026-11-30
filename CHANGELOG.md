@@ -3,7 +3,7 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
-## Unreleased
+## 0.3.6 (2026-11-29)
 
 ### Added
 
