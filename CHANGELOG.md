@@ -3,6 +3,31 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
+## 0.3.8 (2026-11-30)
+
+### Added
+
+- **Groundwork for the React Portal Forge desktop app** (not released yet): Forge's page draws T3's window chrome when it runs in the desktop app (drag regions, room for the native window controls, About shows "Desktop app · bundled rpf"), and the desktop host uses `claude` on PATH for the Claude subscription. Nothing changes for `rpf forge` in a browser.
+
+### Fixed
+
+- **Forge's Update no longer hangs at "updating".** Before the hand-off Forge stops its preview servers, and a preview
+  server's close waited for every open connection. A preview open in the agent browser (or a browser tab) keeps a
+  request open forever, such as the record watch's long poll proxied to the instance, so the close never finished.
+  The update then sat at "updating" with an empty log until the agent browser was killed by hand. Dev servers now
+  close within half a second: idle connections close at once, the rest after a short grace, and requests still
+  waiting on the instance are aborted. This also applies to `rpf dev`.
+- **Every step before the hand-off has a deadline.** Closing the agent browser (now done first, together with its child
+  processes, since its Chrome holds those connections), stopping preview servers, closing MCP servers (with their
+  child processes), closing idle Claude sessions and stopping the compiler each get 6 s. A step that misses its
+  deadline is forced (its processes are killed) and the update goes on. Forge's own shutdown is bounded the same way,
+  so the helper never waits on a Forge that can't exit.
+- **The update shows its progress.** Each step is logged as it starts and finishes, in the server output and in the
+  updater state, so the update button's tooltip, its toast and Settings › About show "Stopping preview servers…" and
+  the rest instead of a bare "updating". If Forge hasn't handed off within 60 s, the update is called off. Nothing is
+  installed and Forge keeps running. The offer comes back as failed, names the step it got stuck at and shows the
+  progress so far, and Retry update tries again.
+
 ## 0.3.7 (2026-11-30)
 
 ### Added

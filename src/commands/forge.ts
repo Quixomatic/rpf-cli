@@ -378,7 +378,13 @@ async function forge(ctx: Ctx, dir: string | undefined, o: ForgeOpts) {
         };
     }
     const host = control
-        ? { kind: 'desktop' as const, focus: (path: string) => control.send({ type: 'focus', path }) }
+        ? {
+              kind: 'desktop' as const,
+              appVersion: boot?.appVersion,
+              // The app ships the Agent SDK without its bundled Claude Code builds: connections run the user's own.
+              claudeBinary: 'claude',
+              focus: (path: string) => control.send({ type: 'focus', path }),
+          }
         : // The desktop app taking over asks a browser-mode Forge to stop (forge-app/src/server/host.ts).
           { kind: 'browser' as const, quit: () => void stop() };
     let server: any;
