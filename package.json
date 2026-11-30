@@ -2,14 +2,42 @@
     "name": "@quixomatic/rpf",
     "version": "0.3.8",
     "description": "React Portal from the terminal: instance profiles, sign-in, new draft portals, local workspaces, live lookups, built-in Claude Code skills, health checks and the Forge MCP server for ServiceNow instances running React Portal.",
-    "type": "module",
+    "keywords": [
+        "servicenow",
+        "react-portal",
+        "forge",
+        "cli",
+        "mcp"
+    ],
     "license": "MIT",
+    "author": "TurboForge LLC",
+    "homepage": "https://github.com/Quixomatic/rpf-cli#readme",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Quixomatic/rpf-cli.git"
+    },
+    "bugs": {
+        "url": "https://github.com/Quixomatic/rpf-cli/issues"
+    },
+    "type": "module",
     "publishConfig": {
-        "access": "public"
+        "access": "public",
+        "provenance": true
+    },
+    "engines": {
+        "node": ">=24"
     },
     "bin": {
         "rpforge": "dist/cli.mjs",
         "rpf": "dist/cli.mjs"
+    },
+    "exports": {
+        ".": "./dist/cli.mjs",
+        "./package.json": "./package.json",
+        "./src/*": "./src/*"
+    },
+    "imports": {
+        "#src/*": "./src/*"
     },
     "files": [
         "dist",
@@ -19,16 +47,6 @@
         "LICENSE",
         "README.md",
         "CHANGELOG.md"
-    ],
-    "engines": {
-        "node": ">=24"
-    },
-    "keywords": [
-        "servicenow",
-        "react-portal",
-        "forge",
-        "cli",
-        "mcp"
     ],
     "scripts": {
         "build": "bun run scripts/build.ts",
@@ -51,9 +69,7 @@
         "release:cli": "bun run scripts/release-cli.ts"
     },
     "dependencies": {
-        "@anthropic-ai/claude-agent-sdk": "0.3.332",
         "@clack/prompts": "1.9.0",
-        "@lydell/node-pty": "1.1.0",
         "@modelcontextprotocol/sdk": "1.32.2",
         "@napi-rs/keyring": "2.1.2",
         "ajv": "8.17.1",
@@ -68,6 +84,9 @@
         "undici": "8.13.1"
     },
     "devDependencies": {
+        "@quixomatic/rpf-core": "workspace:*",
+        "@quixomatic/rpf-dev-host": "workspace:*",
+        "@quixomatic/rpf-mcp": "workspace:*",
         "@types/bun": "latest",
         "@types/node": "24.x",
         "typescript": "5.5.4"
