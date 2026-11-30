@@ -5,6 +5,25 @@ level (`rpf doctor`), not the version number.
 
 ## Unreleased
 
+### Added
+
+- **Preview annotations ("Point at it", T3's preview annotation).** In Forge's Preview, the new pointer button puts the
+  page in annotation mode: hovering outlines the element with a chip naming the component and region that rendered it
+  (the placement's dashed box, violet for portal-wide ones, as in Studio's page builder); a click picks it (Shift adds,
+  Alt picks the whole widget), a drag marks a region. Type what you want in the small editor: Enter adds it to the
+  composer as a chip, Ctrl/Cmd+Enter sends right away (steered or queued while a turn runs, like any message), Esc
+  cancels. Several annotations can ride one message and each chip can be removed. The agent gets a context record per
+  annotation (in the message's `<forge_context>` envelope, T3's format): page, route, viewport (width, device, light or
+  dark), the comment, and per element its selector, the component and placement (unit key, region, scope, the blocks
+  around it, its workspace folder), HTML and computed styles; per region what it covers. A cropped screenshot of the spot
+  is attached as an image (the model's 1024 px WebP copy; models without vision get the saved-path line, as for other
+  images).
+- **Annotations outside Forge.** Every annotation is saved in the workspace (`.forge/annotations/<id>/`: the record and
+  the screenshot). `rpf dev`'s dock has an Annotate button that saves one from a plain browser; `rpf annotations` lists
+  them, `rpf annotations show <id> [--screenshot]` prints the record the agent reads, and the MCP tools
+  `annotation_list` / `annotation_read` give Claude Code the same record and image (a screenshot is taken on first read
+  when the annotation has none).
+
 ### Changed
 
 - **The in-app updater quits, installs and relaunches, like T3's `quitAndInstall`.** Installing from inside the running
@@ -15,6 +34,33 @@ level (`rpf doctor`), not the version number.
   the outcome. A failed install relaunches the old version and shows npm's reason and log path; other rpf processes
   from the same install are named, never killed. `rpf update` in a terminal offers to hand off to a running Forge
   (`--yes` skips the question).
+
+### Fixed (B9 hr2 acceptance run)
+
+- **The floating agent preview no longer covers the chat.** It sits beside the chat column at the bottom right; when
+  the column would be covered, the column moves aside to make room (T3's chat lane), and on a narrow chat it sits at
+  the top right, smaller, away from the newest messages, the plan card and the composer. It closes when the turn ends,
+  so it can't sit over the plan card's "Approve again" afterwards.
+- **The agent's cursor shows on the Agent tab.** The live view now follows the page the agent works in: every page of
+  the agent browser reports its pointer, and a page that navigates or gets the agent's pointer takes the view (before,
+  the view stayed on ref_compare's page, so moves and clicks in the main page never showed). The Agent tab opened after
+  the floating preview shows the cursor where it was at once; a click's ripple is no longer replaced by Chrome's hover
+  update.
+- **Typing in a file while it changes on disk stays where you type.** The merged text (or the new disk version) goes
+  into the editor as line edits instead of reloading it, so the caret stays on its line; before, the rest of the typing
+  landed on a new last line.
+- **The right panel stays on your tab.** Each Forge browser tab keeps its own layout (reloads included); before, a
+  reload took the layout another Forge tab saved last, e.g. its Preview.
+- **The push dialog lists a deactivation once.** The dry run reports it as an update and again as a deactivation; the
+  dialog and the push card now show it once (as DEACTIVATE, with any other field it changes) and count it once.
+- **Forge's agent points at the real push buttons** (the Push button in the chat header, "Plan push…" on the Push plan
+  tab), not a "Review and push…" button on the plan card, and writes American English.
+- **`refs capture` refuses React Portal's error card** ("Portal "x" could not load · Portal not found") and other
+  short "could not load" / "not found" pages, and a refused capture leaves no empty folder under `references/` (a
+  refused recapture keeps the reference's screenshots).
+- **ref_view and ref_compare send the 1024 px WebP image** without an open dev page: the MCP server encodes in a
+  blank page of a browser it already has (Forge's agent browser), never launching one; that page never takes the
+  Agent tab's view.
 
 ## 0.3.5 (2026-11-29)
 

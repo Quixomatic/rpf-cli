@@ -12,6 +12,7 @@ import { planContext } from '@quixomatic/forge-core/plans-check.ts';
 import { captureReference, type CaptureInput } from '@quixomatic/forge-core/refs/capture.ts';
 import { compareReference, type CompareInput } from '@quixomatic/forge-core/compare/compare.ts';
 import { reuseReport } from '@quixomatic/forge-core/reuse.ts';
+import { takeAnnotationShot } from '@quixomatic/forge-core/annotations/shot.ts';
 import { readProfiles, resolveConfig } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { configProblem } from '@quixomatic/forge-core/config.ts';
 import { ForgeClient } from '@quixomatic/forge-core/client.ts';
@@ -210,6 +211,13 @@ export function makeForgeCore() {
         }),
         // The Build plan tab's reuse report.
         reuseReport: async (dir: string) => ({ ...(await reuseReport(dir)) }),
+        // Preview annotations: the picked spot's screenshot, in a page of Forge's own agent browser (attach).
+        annotationShot: async (dir: string, id: string, o: { attach?: string }) => {
+            const r = await takeAnnotationShot(dir, id, {
+                browser: { attach: o.attach, headless: true, pageKey: 'forge-annotate' },
+            });
+            return r ? { ...r, annotation: { ...r.annotation } } : null;
+        },
         skillsDir: () => {
             // The same folder `rpf skills` installs from; a broken install just means no rpf skills in the `$` menu.
             try {

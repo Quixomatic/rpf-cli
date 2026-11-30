@@ -20,6 +20,7 @@ import { registerDiscover } from './commands/discover.ts';
 import { registerPlan } from './commands/plan.ts';
 import { registerRefs } from './commands/refs.ts';
 import { registerReuse } from './commands/reuse.ts';
+import { registerAnnotations } from './commands/annotations.ts';
 
 /** The command that ran (top-level name and flags), for the update notice after it. */
 const lastRun: { opts: GlobalOptions | null; name: string } = { opts: null, name: '' };
@@ -82,6 +83,7 @@ export function buildProgram(): Command {
     registerPlan(program, run);
     registerRefs(program, run);
     registerReuse(program, run);
+    registerAnnotations(program, run);
     registerSkills(program, run);
     registerDoctor(program, run);
     registerMcp(program, run);
