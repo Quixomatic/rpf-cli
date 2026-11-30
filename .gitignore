@@ -1,4 +1,13 @@
+# Dependencies, builds, local settings
 node_modules/
 dist/
 *.tgz
+*.tsbuildinfo
+.env
+.DS_Store
+
+# Copied in by the build (rpf-core guides and examples, the dev host build)
 skills/
+examples/
+assets/dev-host/
+assets/forge-app/
