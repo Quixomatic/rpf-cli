@@ -109,6 +109,7 @@ ok('mcp protocol → silent', silenceReason({ ...base, protocol: true }) === 'pr
 ok('RPF_NO_UPDATE_CHECK=1 → off', silenceReason({ ...base, env: { RPF_NO_UPDATE_CHECK: '1' } }) === 'env');
 ok('NO_UPDATE_NOTIFIER → off', silenceReason({ ...base, env: { NO_UPDATE_NOTIFIER: '1' } }) === 'env');
 ok('config updateCheck:false → off', silenceReason({ ...base, configEnabled: false }) === 'config');
+ok('RPFORGE_IDENTITY=dev → off', silenceReason({ ...base, env: { RPFORGE_IDENTITY: 'dev' } }) === 'dev');
 
 /* ---------------- installer ---------------- */
 const inst: [string, string | undefined, string][] = [
@@ -190,6 +191,10 @@ rmSync(home2, { recursive: true, force: true });
         c
     );
     ok('forge api: no quitAndInstall until rpf forge sets one', api.quitAndInstall === undefined);
+    process.env.RPFORGE_IDENTITY = 'dev';
+    ok('forge api: a dev build never updates from npm', /dev build/.test(api.state().disabled), api.state().disabled);
+    delete process.env.RPFORGE_IDENTITY;
+    ok('forge api: the official identity is not held back as dev', !/dev build/.test(api.state().disabled));
     if (before === undefined) delete process.env.RPFORGE_HOME;
     else process.env.RPFORGE_HOME = before;
     rmSync(home3, { recursive: true, force: true });

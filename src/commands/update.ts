@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { rpforgeHome } from '@quixomatic/rpf-core/profiles/store.ts';
+import { rpforgeHome, rpforgeIdentity } from '@quixomatic/rpf-core/profiles/store.ts';
 import { readProfiles } from '@quixomatic/rpf-core/profiles/profiles.ts';
 import {
     alive,
@@ -258,6 +258,10 @@ export function startUpdate(
     return { job, helperPid };
 }
 
+/** Why a dev build (RPFORGE_IDENTITY=dev, the workspace's `pnpm rpf-dev`) never updates itself from npm. */
+export const DEV_UPDATE_REASON =
+    'this is a dev build of rpf (RPFORGE_IDENTITY=dev): it updates from the workspace source (git pull, pnpm run build), never from npm';
+
 /**
  * Settings › About and updates in Forge: the same cache, registry check and install command as `rpf update`.
  * @param fetchImpl fetch (injected for tests)
@@ -268,6 +272,7 @@ export function makeUpdate(fetchImpl: typeof fetch = fetch) {
     /** Why checks are off ('' when on); the terminal-only reasons (tty, json) don't apply to a button press. */
     const disabled = () => {
         const on = (v: string | undefined) => !!v && v !== '0' && v.toLowerCase() !== 'false';
+        if (rpforgeIdentity() === 'dev') return DEV_UPDATE_REASON;
         if (on(process.env.RPF_NO_UPDATE_CHECK) || on(process.env.NO_UPDATE_NOTIFIER))
             return 'RPF_NO_UPDATE_CHECK is set';
         if (configEnabled() === false) return 'updateCheck is off in the rpf config';
@@ -478,6 +483,9 @@ async function updateThroughForge(ctx: Ctx, forge: RunningRpf, latest: string): 
 
 /** `rpf update [--check]`. */
 async function update(ctx: Ctx, o: { check?: boolean; yes?: boolean }): Promise<void> {
+    // A workspace build replacing itself with the npm release would be a different program in the dev home.
+    if (rpforgeIdentity() === 'dev')
+        throw new CliError(EXIT.failed, 'dev_build', `rpf update is off: ${DEV_UPDATE_REASON}.`);
     const latest = await fetchLatest(fetch as any, 8000);
     if (!latest) throw new CliError(EXIT.failed, 'registry', 'Could not reach the npm registry to check for updates');
     try {

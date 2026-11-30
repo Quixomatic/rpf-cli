@@ -4,6 +4,14 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
+## Unreleased
+
+- **Dev identity.** `pnpm dev` (rpf from source) and the TurboForge workspace's `pnpm rpf-dev` run rpf as the dev
+  identity (`RPFORGE_IDENTITY=dev`): the rpf home is `~/.rpforge-dev`, so local testing never touches the official
+  install's profiles, credentials, Forge lock and port, or chats. A dev build never updates itself from npm: `rpf update`
+  refuses, the update notice is off, and Forge's update button says why. A source run refuses `RPFORGE_HOME` set to the
+  official home.
+
 ## 1.0.0 (unreleased)
 
 ### Changed

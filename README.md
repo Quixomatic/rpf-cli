@@ -155,6 +155,22 @@ replaces them with the exact version). The package scripts run with Bun, so inst
 <command>` runs rpf from source; `pnpm dev forge` runs the linked rpf-forge server sources with its built client
 (`dist/app`, from `pnpm build` in rpf-forge).
 
+**Dev vs official.** A source or workspace run is the *dev identity* (`RPFORGE_IDENTITY=dev`): its rpf home is
+`~/.rpforge-dev`, so its profiles, credentials, Forge lock and port, chats and caches never touch the official install's
+`~/.rpforge`, and it never updates itself from npm (`rpf update` refuses; Forge's update button is off). Both can run
+at once:
+
+| | Official | Dev |
+|---|---|---|
+| Command | `rpf` / `rpforge` (npm install) | `pnpm dev <command>` here, or `pnpm rpf-dev <command>` at the workspace root (the built `dist/cli.mjs`) |
+| Forge | `rpf forge` | `pnpm rpf-dev forge` (its own lock and port) |
+| rpf home | `~/.rpforge` | `~/.rpforge-dev` (`RPFORGE_HOME` may point at another dev home, never at `~/.rpforge`) |
+| Updates | `rpf update`, Forge's update button | none: `git pull` and `pnpm build` |
+
+`pnpm rpf-dev:seed` at the workspace root copies your instance profiles and credentials into the dev home once (it
+only reads `~/.rpforge`). Folders outside the rpf home are shared on purpose: `~/rpf-projects` (new projects) and
+Claude Code's `~/.claude` (where `rpf skills install` writes).
+
 - **Imports.** This repository's own code is imported through the `#src/*` alias (package.json
   `"imports": { "#src/*": "./src/*" }` plus the matching tsconfig `paths`), never through `../` chains. Other packages
   are imported by name, e.g. `@quixomatic/rpf-core/workspace/push.ts`.
@@ -169,7 +185,7 @@ Scripts:
 | Script | What |
 |---|---|
 | `pnpm build` | Builds `dist/cli.mjs` (rpf-core and rpf-mcp bundled in) and copies the skills, the examples and the dev host build |
-| `pnpm dev <command>` | Runs rpf from source |
+| `pnpm dev <command>` | Runs rpf from source, as the dev identity (`~/.rpforge-dev`, no self-update) |
 | `pnpm test` | The unit and command tests |
 | `pnpm test:dist` | The same tests against the built `dist/` |
 | `pnpm typecheck` | `tsc --noEmit` |
