@@ -1,5 +1,5 @@
-import { readProfiles, resolveConfig, type Resolved } from '@quixomatic/forge-core/profiles/profiles.ts';
-import { configProblem } from '@quixomatic/forge-core/config.ts';
+import { readProfiles, resolveConfig, type Resolved } from '@quixomatic/rpf-core/profiles/profiles.ts';
+import { configProblem } from '@quixomatic/rpf-core/config.ts';
 import { CliError, EXIT, Out } from './out.ts';
 import { VERSION } from './version.ts';
 

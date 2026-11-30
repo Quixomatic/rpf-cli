@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Command } from 'commander';
-import { findWorkspace } from '@quixomatic/forge-core/profiles/profiles.ts';
-import { agentProfileDir, DevPage, devJson, openBrowser, readDevSession } from '@quixomatic/forge-core/dev/agent.ts';
-import { CliError, EXIT, usage } from '../out.ts';
-import type { Ctx } from '../context.ts';
+import { findWorkspace } from '@quixomatic/rpf-core/profiles/profiles.ts';
+import { agentProfileDir, DevPage, devJson, openBrowser, readDevSession } from '@quixomatic/rpf-core/dev/agent.ts';
+import { CliError, EXIT, usage } from '#src/out.ts';
+import type { Ctx } from '#src/context.ts';
 
 /**
  * `rpf preview [route]`: open a route of the workspace's running `rpf dev` server in a browser rpf controls, wait

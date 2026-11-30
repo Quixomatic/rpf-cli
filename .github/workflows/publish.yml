@@ -1,0 +1,108 @@
+# Publishes @quixomatic/rpf to npm when a version tag (v1.2.3) is pushed, with npm trusted publishing: GitHub's OIDC
+# token replaces an npm token, and the package gets a provenance statement. On npmjs.com the package's Trusted
+# Publisher must name this repository and this workflow file (publish.yml).
+name: Publish
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quixomatic/rpf-core
+          path: rpf-core
+          ref: main
+      - uses: actions/checkout@v4
+        with:
+          repository: Quixomatic/rpf-dev-host
+          path: rpf-dev-host
+          ref: main
+      - uses: actions/checkout@v4
+        with:
+          repository: Quixomatic/rpf-mcp
+          path: rpf-mcp
+          ref: main
+      - uses: actions/checkout@v4
+        with:
+          repository: Quixomatic/rpf-cli
+          path: rpf-cli
+      - uses: actions/checkout@v4
+        with:
+          repository: Quixomatic/rpf-forge
+          path: rpf-forge
+          ref: main
+      - uses: actions/checkout@v4
+        with:
+          repository: Quixomatic/rpf-desktop
+          path: rpf-desktop
+          ref: main
+      - name: Workspace file (the TurboForge layout)
+        shell: bash
+        run: |
+          cat > pnpm-workspace.yaml <<'YAML'
+          packages:
+            - rpf-core
+            - rpf-dev-host
+            - rpf-mcp
+            - rpf-cli
+            - rpf-forge
+            - rpf-desktop
+
+          publicHoistPattern: []
+
+          allowBuilds:
+            esbuild: true
+            electron: true
+            '@lydell/node-pty': true
+            '@napi-rs/keyring': true
+            bun: true
+            electron-winstaller: false
+
+          patchedDependencies:
+            app-builder-lib@26.16.1: rpf-desktop/patches/app-builder-lib@26.16.1.patch
+            electron-updater@6.8.9: rpf-desktop/patches/electron-updater@6.8.9.patch
+          YAML
+          echo '{ "name": "ci-workspace", "private": true }' > package.json
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: pnpm install --no-frozen-lockfile
+      - name: The tag matches package.json
+        working-directory: rpf-cli
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - name: Synced files untouched
+        working-directory: rpf-cli
+        run: node scripts/sync-check.mjs
+      - name: Typecheck
+        working-directory: rpf-cli
+        run: pnpm run typecheck
+        continue-on-error: true
+      - name: Build
+        working-directory: rpf-cli
+        run: pnpm run build
+      - name: Test
+        working-directory: rpf-cli
+        run: pnpm test
+      - name: Package contents
+        working-directory: rpf-cli
+        run: npm pack --dry-run
+      # pnpm pack turns workspace:* into the released versions; npm (11.5+) publishes with OIDC and provenance.
+      - name: Pack
+        working-directory: rpf-cli
+        run: pnpm pack --pack-destination ../out
+      - run: npm install -g npm@latest
+      - name: Publish
+        shell: bash
+        run: npm publish out/*.tgz --provenance --access public

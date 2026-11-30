@@ -4,12 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { checkForgeApi } from '@quixomatic/forge-core/compat.ts';
-import { colorModule, contrastSummary, tokensFromColor, type ThemeTokens } from '@quixomatic/forge-core/color/theme.ts';
-import { configureWorkspace } from '@quixomatic/forge-core/workspace/layout.ts';
-import { pull as enginePull } from '@quixomatic/forge-core/workspace/pull.ts';
-import { readProfiles, type Resolved } from '@quixomatic/forge-core/profiles/profiles.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
+import { checkForgeApi } from '@quixomatic/rpf-core/compat.ts';
+import { colorModule, contrastSummary, tokensFromColor, type ThemeTokens } from '@quixomatic/rpf-core/color/theme.ts';
+import { configureWorkspace } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { pull as enginePull } from '@quixomatic/rpf-core/workspace/pull.ts';
+import { readProfiles, type Resolved } from '@quixomatic/rpf-core/profiles/profiles.ts';
 import {
     ANSWERS_SCHEMA,
     LAYOUT_OPTIONS,
@@ -25,15 +25,15 @@ import {
     type InitAnswers,
     type MenuEdit,
     type SourceKind,
-} from '@quixomatic/forge-core/create/init.ts';
-import { CliError, EXIT, usage } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
+} from '@quixomatic/rpf-core/create/init.ts';
+import { CliError, EXIT, usage } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
 import { answered } from './auth.ts';
-import { confirmCreatePlan, dryRunCreatePortal } from '@quixomatic/forge-core/create/plan-create.ts';
+import { confirmCreatePlan, dryRunCreatePortal } from '@quixomatic/rpf-core/create/plan-create.ts';
 import { prettierConfigFor } from './workspace.ts';
 import { nearestProject, syncSkills } from './skills.ts';
 import { initComponent } from './init-component.ts';
-import { cliText, rel, renderPull } from '../render.ts';
+import { cliText, rel, renderPull } from '#src/render.ts';
 
 /**
  * `rpforge init`: the onboarding wizard. Asks the questions of Studio's New portal wizard plus the owning application

@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import type { Command } from 'commander';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
 import {
     REF_LICENSES,
     RefError,
@@ -14,14 +14,14 @@ import {
     updateRef,
     viewRef,
     type RefLicense,
-} from '@quixomatic/forge-core/refs/refs.ts';
-import { captureReference, type CaptureMode } from '@quixomatic/forge-core/refs/capture.ts';
-import { compareReference, type CompareKind } from '@quixomatic/forge-core/compare/compare.ts';
-import { compareDir } from '@quixomatic/forge-core/compare/evidence.ts';
-import { referenceFacts } from '@quixomatic/forge-core/compare/source.ts';
-import { closeAgentBrowsers } from '@quixomatic/forge-core/dev/agent.ts';
-import { CliError, EXIT, usage } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
+} from '@quixomatic/rpf-core/refs/refs.ts';
+import { captureReference, type CaptureMode } from '@quixomatic/rpf-core/refs/capture.ts';
+import { compareReference, type CompareKind } from '@quixomatic/rpf-core/compare/compare.ts';
+import { compareDir } from '@quixomatic/rpf-core/compare/evidence.ts';
+import { referenceFacts } from '@quixomatic/rpf-core/compare/source.ts';
+import { closeAgentBrowsers } from '@quixomatic/rpf-core/dev/agent.ts';
+import { CliError, EXIT, usage } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
 import { currentWorkspace } from './workspace.ts';
 
 /**

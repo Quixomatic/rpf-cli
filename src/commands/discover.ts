@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Command } from 'commander';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
 import {
     dataGraphql,
     dataQuery,
@@ -11,12 +11,12 @@ import {
     findTables,
     showExample,
     whereUsed,
-} from '@quixomatic/forge-core/discover/data.ts';
-import { loadCatalog, searchCatalogLive } from '@quixomatic/forge-core/discover/catalog.ts';
-import { findPatterns, loadInstancePatterns, workspacePatterns } from '@quixomatic/forge-core/discover/patterns.ts';
-import { instanceInfo } from '@quixomatic/forge-core/discover/instance.ts';
-import { usage } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
+} from '@quixomatic/rpf-core/discover/data.ts';
+import { loadCatalog, searchCatalogLive } from '@quixomatic/rpf-core/discover/catalog.ts';
+import { findPatterns, loadInstancePatterns, workspacePatterns } from '@quixomatic/rpf-core/discover/patterns.ts';
+import { instanceInfo } from '@quixomatic/rpf-core/discover/instance.ts';
+import { usage } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
 import { currentWorkspace } from './workspace.ts';
 
 /**

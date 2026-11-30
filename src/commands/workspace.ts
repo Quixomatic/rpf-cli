@@ -2,25 +2,25 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { configureWorkspace, MANIFEST } from '@quixomatic/forge-core/workspace/layout.ts';
-import { instanceKey, isComponentManifest, readManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
-import { COMPONENT_ID_RE } from '@quixomatic/forge-core/create/component-id.ts';
-import { pull as enginePull } from '@quixomatic/forge-core/workspace/pull.ts';
-import { status as engineStatus } from '@quixomatic/forge-core/workspace/status.ts';
-import { diff as engineDiff, type Against } from '@quixomatic/forge-core/workspace/diff.ts';
-import { resolveEntries, type ResolveAction } from '@quixomatic/forge-core/workspace/resolve.ts';
-import { check as engineCheck } from '@quixomatic/forge-core/workspace/check.ts';
-import { push as enginePush } from '@quixomatic/forge-core/workspace/push.ts';
-import { rename as engineRename } from '@quixomatic/forge-core/workspace/rename.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
+import { configureWorkspace, MANIFEST } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { instanceKey, isComponentManifest, readManifest } from '@quixomatic/rpf-core/workspace/manifest.ts';
+import { COMPONENT_ID_RE } from '@quixomatic/rpf-core/create/component-id.ts';
+import { pull as enginePull } from '@quixomatic/rpf-core/workspace/pull.ts';
+import { status as engineStatus } from '@quixomatic/rpf-core/workspace/status.ts';
+import { diff as engineDiff, type Against } from '@quixomatic/rpf-core/workspace/diff.ts';
+import { resolveEntries, type ResolveAction } from '@quixomatic/rpf-core/workspace/resolve.ts';
+import { check as engineCheck } from '@quixomatic/rpf-core/workspace/check.ts';
+import { push as enginePush } from '@quixomatic/rpf-core/workspace/push.ts';
+import { rename as engineRename } from '@quixomatic/rpf-core/workspace/rename.ts';
 import {
     AmbiguousProfile,
     findWorkspace,
     readProfiles,
     type Resolved,
-} from '@quixomatic/forge-core/profiles/profiles.ts';
-import { CliError, EXIT, usage } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
+} from '@quixomatic/rpf-core/profiles/profiles.ts';
+import { CliError, EXIT, usage } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
 import { answered } from './auth.ts';
 import {
     cliText,
@@ -32,7 +32,7 @@ import {
     renderRename,
     renderResolve,
     renderStatus,
-} from '../render.ts';
+} from '#src/render.ts';
 
 /**
  * The workspace commands (pull, status, diff, resolve, check, push, rename): thin front ends over forge-core's

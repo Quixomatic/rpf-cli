@@ -18,7 +18,7 @@ import {
     slugFromName,
     mergeAnswers,
     invalidAnswers,
-} from '../../forge-core/src/create/init.ts';
+} from '@quixomatic/rpf-core/create/init.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = process.argv.includes('--dist');

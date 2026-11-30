@@ -18,8 +18,8 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { packInventory, retargetPortal, retargetPreview } from '../../forge-core/src/workspace/seed.ts';
-import { compileOrder } from '../../forge-core/src/workspace/push.ts';
+import { packInventory, retargetPortal, retargetPreview } from '@quixomatic/rpf-core/workspace/seed.ts';
+import { compileOrder } from '@quixomatic/rpf-core/workspace/push.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = process.argv.includes('--dist');

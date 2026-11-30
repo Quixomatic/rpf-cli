@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import type { Command } from 'commander';
-import { reuseReport } from '@quixomatic/forge-core/reuse.ts';
-import type { Ctx } from '../context.ts';
+import { reuseReport } from '@quixomatic/rpf-core/reuse.ts';
+import type { Ctx } from '#src/context.ts';
 import { currentWorkspace } from './workspace.ts';
 
 /**

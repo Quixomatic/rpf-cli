@@ -27,7 +27,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { Command, CommanderError } from 'commander';
-import { buildProgram } from '../src/program.ts';
+import { buildProgram } from '#src/program.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = process.argv.includes('--dist');
@@ -258,7 +258,7 @@ for (const rel of listFiles(SKILLS)) {
 // One source (plan §5.4): the package's skills/ is an exact copy of forge-core's guides, and the MCP's resource
 // listing reads the same files.
 {
-    const { listGuides, readGuide } = await import('@quixomatic/forge-core/guides.ts');
+    const { listGuides, readGuide } = await import('@quixomatic/rpf-core/guides.ts');
     const guideFiles = listFiles(GUIDES);
     const guides = listGuides(GUIDES);
     ok(
@@ -510,7 +510,7 @@ try {
 
     // doctor's line about installed skills (skillsHealth reads the same places, in this process).
     process.env.CLAUDE_CONFIG_DIR = CLAUDE_HOME;
-    const { skillsHealth } = await import('../src/commands/skills.ts');
+    const { skillsHealth } = await import('#src/commands/skills.ts');
     let h = skillsHealth(PROJECT);
     ok(
         'doctor: installed skills up to date → ok',

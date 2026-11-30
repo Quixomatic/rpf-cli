@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { AUTH_KINDS, buildConfig, configProblem, readEnvFile, type AuthMode } from '@quixomatic/forge-core/config.ts';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { OAuthProvider, describeAuth, loadToken, saveToken, tokenStoreLabel } from '@quixomatic/forge-core/auth.ts';
-import { loginWithCode, revoke } from '@quixomatic/forge-core/login.ts';
+import { AUTH_KINDS, buildConfig, configProblem, readEnvFile, type AuthMode } from '@quixomatic/rpf-core/config.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
+import { OAuthProvider, describeAuth, loadToken, saveToken, tokenStoreLabel } from '@quixomatic/rpf-core/auth.ts';
+import { loginWithCode, revoke } from '@quixomatic/rpf-core/login.ts';
 import {
     CredentialStore,
     memoryTokenStore,
     SECRET_FIELDS,
     type SecretField,
     type Secrets,
-} from '@quixomatic/forge-core/profiles/store.ts';
+} from '@quixomatic/rpf-core/profiles/store.ts';
 import {
     isAuthKind,
     KIND_SECRETS,
@@ -23,10 +23,10 @@ import {
     SECRET_SETTINGS,
     writeProfiles,
     type Profile,
-} from '@quixomatic/forge-core/profiles/profiles.ts';
-import { CliError, EXIT, usage } from '../out.ts';
-import { loginCommand, resolveFor, type Ctx } from '../context.ts';
-import { VERSION } from '../version.ts';
+} from '@quixomatic/rpf-core/profiles/profiles.ts';
+import { CliError, EXIT, usage } from '#src/out.ts';
+import { loginCommand, resolveFor, type Ctx } from '#src/context.ts';
+import { VERSION } from '#src/version.ts';
 
 /**
  * `rpforge auth add|list|use|remove|login|logout|status` (.plans/rp-cli.md §3.1). Secrets come only from

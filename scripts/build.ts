@@ -60,7 +60,7 @@ const result = await Bun.build({
             name: 'rpforge-sources',
             setup(build) {
                 build.onResolve({ filter: /^@quixomatic\/forge-core(\/.*)?$/ }, (a) => {
-                    const sub = a.path.slice('@quixomatic/forge-core'.length).replace(/^\//, '');
+                    const sub = a.path.slice('@quixomatic/rpf-core'.length).replace(/^\//, '');
                     return { path: sub ? join(CORE, sub) : join(CORE, 'index.ts') };
                 });
                 build.onResolve({ filter: /portal-host/ }, (a) => {

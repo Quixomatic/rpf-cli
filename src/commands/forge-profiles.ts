@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { AUTH_KINDS, buildConfig, configProblem, type AuthMode } from '@quixomatic/forge-core/config.ts';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
+import { AUTH_KINDS, buildConfig, configProblem, type AuthMode } from '@quixomatic/rpf-core/config.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
 import {
     base64url,
     describeAuth,
@@ -10,14 +10,14 @@ import {
     saveToken,
     storedFrom,
     tokenRequest,
-} from '@quixomatic/forge-core/auth.ts';
-import { authorizeUrl, openBrowser, revoke, waitForCode } from '@quixomatic/forge-core/login.ts';
+} from '@quixomatic/rpf-core/auth.ts';
+import { authorizeUrl, openBrowser, revoke, waitForCode } from '@quixomatic/rpf-core/login.ts';
 import {
     CredentialStore,
     memoryTokenStore,
     SECRET_FIELDS,
     type Secrets,
-} from '@quixomatic/forge-core/profiles/store.ts';
+} from '@quixomatic/rpf-core/profiles/store.ts';
 import {
     isAuthKind,
     KIND_SECRETS,
@@ -29,9 +29,9 @@ import {
     resolveConfig,
     writeProfiles,
     type Profile,
-} from '@quixomatic/forge-core/profiles/profiles.ts';
-import { loginCommand } from '../context.ts';
-import { VERSION } from '../version.ts';
+} from '@quixomatic/rpf-core/profiles/profiles.ts';
+import { loginCommand } from '#src/context.ts';
+import { VERSION } from '#src/version.ts';
 
 /**
  * Settings › Instances for `rpf forge` (design §3.3): the same profiles, credential store and sign-in code as

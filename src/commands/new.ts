@@ -8,7 +8,7 @@ import {
     keyProblem,
     namespaceProblem,
     namespaceRefusal,
-} from '@quixomatic/forge-core/create/component-id.ts';
+} from '@quixomatic/rpf-core/create/component-id.ts';
 import {
     KINDS,
     resolveNewComponentId,
@@ -16,13 +16,13 @@ import {
     workspaceAppScope,
     workspaceReactPortal,
     type Kind,
-} from '@quixomatic/forge-core/create/scaffold.ts';
-import { configureWorkspace } from '@quixomatic/forge-core/workspace/layout.ts';
-import { usage } from '../out.ts';
-import type { Ctx } from '../context.ts';
+} from '@quixomatic/rpf-core/create/scaffold.ts';
+import { configureWorkspace } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { usage } from '#src/out.ts';
+import type { Ctx } from '#src/context.ts';
 import { answered } from './auth.ts';
 import { currentWorkspace, prettierConfigFor } from './workspace.ts';
-import { rel } from '../render.ts';
+import { rel } from '#src/render.ts';
 
 /**
  * `rpforge new component <ns>/<key> [--kind widget|primitive|block|layout|utility] [--from <example>]`: scaffold a
@@ -35,7 +35,7 @@ import { rel } from '../render.ts';
 type Run = (fn: (ctx: Ctx) => Promise<void> | void) => (...a: any[]) => Promise<void>;
 
 // The templates live in forge-core (one set for the CLI, the wizard and the MCP's scaffold_component).
-export { KINDS, scaffold, type Kind } from '@quixomatic/forge-core/create/scaffold.ts';
+export { KINDS, scaffold, type Kind } from '@quixomatic/rpf-core/create/scaffold.ts';
 
 /**
  * `rpforge new component [ns/key | key]`. The id follows the instance's shared rules (create/component-id.ts):

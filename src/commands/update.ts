@@ -4,8 +4,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { rpforgeHome } from '@quixomatic/forge-core/profiles/store.ts';
-import { readProfiles } from '@quixomatic/forge-core/profiles/profiles.ts';
+import { rpforgeHome } from '@quixomatic/rpf-core/profiles/store.ts';
+import { readProfiles } from '@quixomatic/rpf-core/profiles/profiles.ts';
 import {
     alive,
     detectInstaller,
@@ -26,7 +26,7 @@ import {
     PACKAGE_NAME,
     type Installer,
     type RunningRpf,
-} from '@quixomatic/forge-core/update/update-check.ts';
+} from '@quixomatic/rpf-core/update/update-check.ts';
 import {
     activeUpdate,
     clearResult,
@@ -37,11 +37,11 @@ import {
     type RelaunchSpec,
     type UpdateJob,
     type UpdateResult,
-} from '@quixomatic/forge-core/update/update-job.ts';
-import { stopEsbuild } from '@quixomatic/forge-core/dev/compile.ts';
-import { CliError, EXIT } from '../out.ts';
-import type { Ctx, GlobalOptions } from '../context.ts';
-import { VERSION } from '../version.ts';
+} from '@quixomatic/rpf-core/update/update-job.ts';
+import { stopEsbuild } from '@quixomatic/rpf-core/dev/compile.ts';
+import { CliError, EXIT } from '#src/out.ts';
+import type { Ctx, GlobalOptions } from '#src/context.ts';
+import { VERSION } from '#src/version.ts';
 
 /**
  * `rpf update` / `rpf update --check`, and the background update notice every other command shows

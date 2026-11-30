@@ -22,12 +22,12 @@ import {
     writeJob,
     type UpdateJob,
     type UpdateResult,
-} from '../../forge-core/src/update/update-job.ts';
-import { writeCache } from '../../forge-core/src/update/update-check.ts';
-import { askForgeToUpdate, followUpdate, forgeToHandOff, helperScript, startUpdate } from '../src/commands/update.ts';
-import { VERSION } from '../src/version.ts';
+} from '@quixomatic/rpf-core/update/update-job.ts';
+import { writeCache } from '@quixomatic/rpf-core/update/update-check.ts';
+import { askForgeToUpdate, followUpdate, forgeToHandOff, helperScript, startUpdate } from '#src/commands/update.ts';
+import { VERSION } from '#src/version.ts';
 // @ts-expect-error a plain .mjs script without type declarations (it ships as dist/update-helper.mjs)
-import * as helper from '../src/update-helper.mjs';
+import * as helper from '#src/update-helper.mjs';
 
 let failures = 0;
 /** One assertion line. */

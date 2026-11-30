@@ -1,16 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import type { Command } from 'commander';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { describeAuth, loadToken } from '@quixomatic/forge-core/auth.ts';
-import { checkForgeApi, FORGE_API } from '@quixomatic/forge-core/compat.ts';
-import { prettierVersion } from '@quixomatic/forge-core/workspace/layout.ts';
-import { instanceKey } from '@quixomatic/forge-core/workspace/manifest.ts';
-import { CredentialStore } from '@quixomatic/forge-core/profiles/store.ts';
-import { readProfiles, workspaceInstances, type Resolved } from '@quixomatic/forge-core/profiles/profiles.ts';
-import { EXIT, errorJson, exitCodeOf } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
-import { VERSION } from '../version.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
+import { describeAuth, loadToken } from '@quixomatic/rpf-core/auth.ts';
+import { checkForgeApi, FORGE_API } from '@quixomatic/rpf-core/compat.ts';
+import { prettierVersion } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { instanceKey } from '@quixomatic/rpf-core/workspace/manifest.ts';
+import { CredentialStore } from '@quixomatic/rpf-core/profiles/store.ts';
+import { readProfiles, workspaceInstances, type Resolved } from '@quixomatic/rpf-core/profiles/profiles.ts';
+import { EXIT, errorJson, exitCodeOf } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
+import { VERSION } from '#src/version.ts';
 import { skillsHealth } from './skills.ts';
 import { assetsDir } from './dev.ts';
 

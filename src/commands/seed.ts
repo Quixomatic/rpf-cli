@@ -3,12 +3,12 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { ForgeClient, ForgeError } from '@quixomatic/forge-core/client.ts';
-import { checkForgeApi } from '@quixomatic/forge-core/compat.ts';
-import { canonicalJson, sha256 } from '@quixomatic/forge-core/workspace/normalize.ts';
-import { configureWorkspace, FORGE_DIR, MANIFEST } from '@quixomatic/forge-core/workspace/layout.ts';
-import { instanceKey, readManifest, writeManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
-import { push as enginePush } from '@quixomatic/forge-core/workspace/push.ts';
+import { ForgeClient, ForgeError } from '@quixomatic/rpf-core/client.ts';
+import { checkForgeApi } from '@quixomatic/rpf-core/compat.ts';
+import { canonicalJson, sha256 } from '@quixomatic/rpf-core/workspace/normalize.ts';
+import { configureWorkspace, FORGE_DIR, MANIFEST } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { instanceKey, readManifest, writeManifest } from '@quixomatic/rpf-core/workspace/manifest.ts';
+import { push as enginePush } from '@quixomatic/rpf-core/workspace/push.ts';
 import {
     compareVersions,
     markSeeded,
@@ -18,14 +18,14 @@ import {
     seedMark,
     trackEmpty,
     type PackInventory,
-} from '@quixomatic/forge-core/workspace/seed.ts';
-import { SLUG, defaultUpdateSetName } from '@quixomatic/forge-core/create/init.ts';
-import { confirmCreatePlan, dryRunCreatePortal } from '@quixomatic/forge-core/create/plan-create.ts';
-import { CliError, EXIT, usage } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
+} from '@quixomatic/rpf-core/workspace/seed.ts';
+import { SLUG, defaultUpdateSetName } from '@quixomatic/rpf-core/create/init.ts';
+import { confirmCreatePlan, dryRunCreatePortal } from '@quixomatic/rpf-core/create/plan-create.ts';
+import { CliError, EXIT, usage } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
 import { answered } from './auth.ts';
 import { prettierConfigFor } from './workspace.ts';
-import { cliText, rel, renderPlan } from '../render.ts';
+import { cliText, rel, renderPlan } from '#src/render.ts';
 
 /**
  * `rpforge seed <pack-dir>`: put an app pack (a workspace folder: portal.mjs, components/, themes/, assets/) onto an

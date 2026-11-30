@@ -22,9 +22,9 @@ import {
     listRunning,
     runningWarning,
     sweepLeftovers,
-} from '../../forge-core/src/update/update-check.ts';
-import { makeUpdate } from '../src/commands/update.ts';
-import { relaunchCommand } from '../src/commands/forge.ts';
+} from '@quixomatic/rpf-core/update/update-check.ts';
+import { makeUpdate } from '#src/commands/update.ts';
+import { relaunchCommand } from '#src/commands/forge.ts';
 
 let failures = 0;
 /** One assertion line. */

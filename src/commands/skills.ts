@@ -3,11 +3,11 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { Command } from 'commander';
-import { guidesDir } from '@quixomatic/forge-core/guides.ts';
-import { CliError, EXIT, usage } from '../out.ts';
-import type { Ctx } from '../context.ts';
-import { rel } from '../render.ts';
-import { VERSION } from '../version.ts';
+import { guidesDir } from '@quixomatic/rpf-core/guides.ts';
+import { CliError, EXIT, usage } from '#src/out.ts';
+import type { Ctx } from '#src/context.ts';
+import { rel } from '#src/render.ts';
+import { VERSION } from '#src/version.ts';
 
 /**
  * The built-in agent skills (.plans/rp-cli.md §5): Claude Code skills shipped inside the package (skills/<name>/

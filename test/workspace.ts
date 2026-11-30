@@ -21,8 +21,8 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { cliText } from '../src/render.ts';
-import { prettierConfigFor } from '../src/commands/workspace.ts';
+import { cliText } from '#src/render.ts';
+import { prettierConfigFor } from '#src/commands/workspace.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = process.argv.includes('--dist');

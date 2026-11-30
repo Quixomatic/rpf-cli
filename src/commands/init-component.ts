@@ -2,20 +2,20 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import * as p from '@clack/prompts';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { checkForgeApi } from '@quixomatic/forge-core/compat.ts';
-import { COMPONENT_ID_RE } from '@quixomatic/forge-core/create/component-id.ts';
-import { prettierrcText } from '@quixomatic/forge-core/create/init.ts';
-import { configureWorkspace } from '@quixomatic/forge-core/workspace/layout.ts';
-import { pull as enginePull } from '@quixomatic/forge-core/workspace/pull.ts';
-import { readProfiles } from '@quixomatic/forge-core/profiles/profiles.ts';
-import { CliError, EXIT, usage } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
+import { checkForgeApi } from '@quixomatic/rpf-core/compat.ts';
+import { COMPONENT_ID_RE } from '@quixomatic/rpf-core/create/component-id.ts';
+import { prettierrcText } from '@quixomatic/rpf-core/create/init.ts';
+import { configureWorkspace } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { pull as enginePull } from '@quixomatic/rpf-core/workspace/pull.ts';
+import { readProfiles } from '@quixomatic/rpf-core/profiles/profiles.ts';
+import { CliError, EXIT, usage } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
 import { answered } from './auth.ts';
 import { prettierConfigFor } from './workspace.ts';
 import { nearestProject, syncSkills } from './skills.ts';
 import { KINDS, writeNewComponent, type Kind } from './new.ts';
-import { rel, renderPull } from '../render.ts';
+import { rel, renderPull } from '#src/render.ts';
 
 /**
  * `rpforge init --component`: a component-only workspace (.plans/component-workspaces.md §3). Asks the owning

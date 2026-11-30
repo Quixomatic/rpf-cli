@@ -1,11 +1,11 @@
 import { resolve } from 'node:path';
 import type { Command } from 'commander';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { checkPlanFile } from '@quixomatic/forge-core/plans-check.ts';
-import { PLAN_FORMAT, ParityError } from '@quixomatic/forge-core/plans.ts';
-import { checkPlanItem } from '@quixomatic/forge-core/plans-parity.ts';
-import { CliError, EXIT } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
+import { checkPlanFile } from '@quixomatic/rpf-core/plans-check.ts';
+import { PLAN_FORMAT, ParityError } from '@quixomatic/rpf-core/plans.ts';
+import { checkPlanItem } from '@quixomatic/rpf-core/plans-parity.ts';
+import { CliError, EXIT } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
 import { currentWorkspace } from './workspace.ts';
 
 /**

@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { approxTokens, ORIENT_BUDGETS, ORIENT_TOTAL_BUDGET } from '../../forge-core/src/orient.ts';
+import { approxTokens, ORIENT_BUDGETS, ORIENT_TOTAL_BUDGET } from '@quixomatic/rpf-core/orient.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = join(ROOT, '..', '..');

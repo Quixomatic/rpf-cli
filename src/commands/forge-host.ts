@@ -8,7 +8,7 @@ import {
     type AcquireResult,
     type ForgeHostKind,
     type ForgeLock,
-} from '@quixomatic/forge-core/forge-lock.ts';
+} from '@quixomatic/rpf-core/forge-lock.ts';
 
 /**
  * The parts of `rpf forge` that let the npm CLI and the Forge desktop app share one startup (.plans/forge-desktop.md

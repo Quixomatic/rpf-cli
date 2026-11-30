@@ -11,8 +11,8 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { askHandoff, describeHolder, enterLink, readForgeKeys, takeForgeLock } from '../src/commands/forge-host.ts';
-import { forgeLockFile, readForgeLock } from '../../forge-core/src/forge-lock.ts';
+import { askHandoff, describeHolder, enterLink, readForgeKeys, takeForgeLock } from '#src/commands/forge-host.ts';
+import { forgeLockFile, readForgeLock } from '@quixomatic/rpf-core/forge-lock.ts';
 
 let failures = 0;
 /** One assertion line. */

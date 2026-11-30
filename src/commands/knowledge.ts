@@ -1,19 +1,19 @@
 import type { Command } from 'commander';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { namespaceProblem, namespaceRefusal } from '@quixomatic/forge-core/create/component-id.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
+import { namespaceProblem, namespaceRefusal } from '@quixomatic/rpf-core/create/component-id.ts';
 import {
     copyExample,
     resolveNewComponentId,
     workspaceAppScope,
     workspaceReactPortal,
-} from '@quixomatic/forge-core/create/scaffold.ts';
-import { exampleCompat, findExample, listExamples, readExampleFile } from '@quixomatic/forge-core/examples.ts';
-import { ORIENT_TOPICS, orient, renderOrientation } from '@quixomatic/forge-core/orient.ts';
-import { configureWorkspace } from '@quixomatic/forge-core/workspace/layout.ts';
-import { usage } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
-import { VERSION } from '../version.ts';
-import { rel } from '../render.ts';
+} from '@quixomatic/rpf-core/create/scaffold.ts';
+import { exampleCompat, findExample, listExamples, readExampleFile } from '@quixomatic/rpf-core/examples.ts';
+import { ORIENT_TOPICS, orient, renderOrientation } from '@quixomatic/rpf-core/orient.ts';
+import { configureWorkspace } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { usage } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
+import { VERSION } from '#src/version.ts';
+import { rel } from '#src/render.ts';
 import { currentWorkspace, prettierConfigFor } from './workspace.ts';
 
 /**

@@ -1,14 +1,14 @@
-import { isComponentWorkspace } from '@quixomatic/forge-core/dev/stage.ts';
+import { isComponentWorkspace } from '@quixomatic/rpf-core/dev/stage.ts';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import type { Command } from 'commander';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { findWorkspace } from '@quixomatic/forge-core/profiles/profiles.ts';
-import { startDevServer } from '@quixomatic/forge-core/dev/server.ts';
-import { CliError, EXIT, usage } from '../out.ts';
-import { resolveFor, runState, type Ctx } from '../context.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
+import { findWorkspace } from '@quixomatic/rpf-core/profiles/profiles.ts';
+import { startDevServer } from '@quixomatic/rpf-core/dev/server.ts';
+import { CliError, EXIT, usage } from '#src/out.ts';
+import { resolveFor, runState, type Ctx } from '#src/context.ts';
 import { markRunningHere } from './update.ts';
 
 /**

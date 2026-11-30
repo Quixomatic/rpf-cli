@@ -32,9 +32,9 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { compileComponent } from '../../forge-core/src/dev/compile.ts';
-import { exampleFilesOnDisk, examplesDir, listExamples } from '../../forge-core/src/examples.ts';
-import { KINDS, scaffold, scaffoldComponent } from '../../forge-core/src/create/scaffold.ts';
+import { compileComponent } from '@quixomatic/rpf-core/dev/compile.ts';
+import { exampleFilesOnDisk, examplesDir, listExamples } from '@quixomatic/rpf-core/examples.ts';
+import { KINDS, scaffold, scaffoldComponent } from '@quixomatic/rpf-core/create/scaffold.ts';
 import {
     anatomyText,
     approxTokens,
@@ -45,10 +45,10 @@ import {
     orient,
     orientationKey,
     renderOrientation,
-} from '../../forge-core/src/orient.ts';
-import { configureWorkspace } from '../../forge-core/src/workspace/layout.ts';
-import { importPortalSource } from '../../forge-core/src/workspace/layout.ts';
-import { writeNewComponent } from '../src/commands/new.ts';
+} from '@quixomatic/rpf-core/orient.ts';
+import { configureWorkspace } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { importPortalSource } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { writeNewComponent } from '#src/commands/new.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = join(ROOT, '..', '..');

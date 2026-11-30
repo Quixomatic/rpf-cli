@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
 import {
     contrastSummary,
     layTokens,
@@ -9,10 +9,10 @@ import {
     tokensFromCss,
     type ColorFrom,
     type ThemeTokens,
-} from '@quixomatic/forge-core/color/theme.ts';
-import { usage } from '../out.ts';
-import { resolveFor, type Ctx } from '../context.ts';
-import { rel } from '../render.ts';
+} from '@quixomatic/rpf-core/color/theme.ts';
+import { usage } from '#src/out.ts';
+import { resolveFor, type Ctx } from '#src/context.ts';
+import { rel } from '#src/render.ts';
 
 /**
  * Read-only lookups (.plans/rp-cli.md §4.1 "thin remote reads"): the instance's portals, component catalog, themes,

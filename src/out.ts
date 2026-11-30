@@ -1,5 +1,5 @@
 import pc from 'picocolors';
-import { ForgeError } from '@quixomatic/forge-core/errors.ts';
+import { ForgeError } from '@quixomatic/rpf-core/errors.ts';
 
 /**
  * Output and exit codes (.plans/rp-cli.md §6.2). With --json, stdout carries exactly one JSON document and progress

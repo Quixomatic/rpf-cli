@@ -1,11 +1,11 @@
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { annotationPayload } from '@quixomatic/forge-core/annotations/annotation.ts';
-import { annotationShotPath, listAnnotations, readAnnotation } from '@quixomatic/forge-core/annotations/store.ts';
-import { takeAnnotationShot } from '@quixomatic/forge-core/annotations/shot.ts';
-import { closeAgentBrowsers } from '@quixomatic/forge-core/dev/agent.ts';
-import { CliError, EXIT } from '../out.ts';
-import type { Ctx } from '../context.ts';
+import { annotationPayload } from '@quixomatic/rpf-core/annotations/annotation.ts';
+import { annotationShotPath, listAnnotations, readAnnotation } from '@quixomatic/rpf-core/annotations/store.ts';
+import { takeAnnotationShot } from '@quixomatic/rpf-core/annotations/shot.ts';
+import { closeAgentBrowsers } from '@quixomatic/rpf-core/dev/agent.ts';
+import { CliError, EXIT } from '#src/out.ts';
+import type { Ctx } from '#src/context.ts';
 import { currentWorkspace } from './workspace.ts';
 
 /**

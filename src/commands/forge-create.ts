@@ -4,13 +4,13 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { ForgeClient } from '@quixomatic/forge-core/client.ts';
-import { checkForgeApi } from '@quixomatic/forge-core/compat.ts';
-import { configProblem } from '@quixomatic/forge-core/config.ts';
-import { contrastSummary, tokensFromColor, type ThemeTokens } from '@quixomatic/forge-core/color/theme.ts';
-import { configureWorkspace } from '@quixomatic/forge-core/workspace/layout.ts';
-import { pull as enginePull } from '@quixomatic/forge-core/workspace/pull.ts';
-import { readProfiles, resolveConfig } from '@quixomatic/forge-core/profiles/profiles.ts';
+import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
+import { checkForgeApi } from '@quixomatic/rpf-core/compat.ts';
+import { configProblem } from '@quixomatic/rpf-core/config.ts';
+import { contrastSummary, tokensFromColor, type ThemeTokens } from '@quixomatic/rpf-core/color/theme.ts';
+import { configureWorkspace } from '@quixomatic/rpf-core/workspace/layout.ts';
+import { pull as enginePull } from '@quixomatic/rpf-core/workspace/pull.ts';
+import { readProfiles, resolveConfig } from '@quixomatic/rpf-core/profiles/profiles.ts';
 import {
     answersProblems,
     createRequest,
@@ -18,11 +18,11 @@ import {
     prettierrcText,
     slugFromName,
     type InitAnswers,
-} from '@quixomatic/forge-core/create/init.ts';
-import { confirmCreatePlan, dryRunCreatePortal } from '@quixomatic/forge-core/create/plan-create.ts';
+} from '@quixomatic/rpf-core/create/init.ts';
+import { confirmCreatePlan, dryRunCreatePortal } from '@quixomatic/rpf-core/create/plan-create.ts';
 import { prettierConfigFor } from './workspace.ts';
 import { nearestProject, syncSkills } from './skills.ts';
-import { VERSION } from '../version.ts';
+import { VERSION } from '#src/version.ts';
 
 /**
  * Forge's new-project wizard (design §3.2) on the same steps and functions as `rpf init` (init.ts) and `rpf pull`:
