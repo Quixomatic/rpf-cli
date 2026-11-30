@@ -346,9 +346,10 @@ async function forge(ctx: Ctx, dir: string | undefined, o: ForgeOpts) {
     const mod = await import(pathToFileURL(a.server).href);
     const core = makeForgeCore();
     if (boot) {
-        // The app brings its own rpf and updates itself (D5); the npm install's update flow doesn't apply here.
+        // The app brings its own rpf and updates itself (forge-desktop updates/, D5: the page's update button and
+        // Settings › About talk to the app); the npm install's update flow doesn't apply here.
         const npm = core.update;
-        const why = 'The Forge app updates itself with its bundled rpf; app updates arrive in a later version';
+        const why = 'The Forge app updates itself with its bundled rpf (Settings › About)';
         core.update = {
             ...npm,
             state: () => ({ ...npm.state(), disabled: why }),
