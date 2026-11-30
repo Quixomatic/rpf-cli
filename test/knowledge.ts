@@ -51,8 +51,12 @@ import { importPortalSource } from '@quixomatic/rpf-core/workspace/layout.ts';
 import { writeNewComponent } from '#src/commands/new.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const REPO = join(ROOT, '..', '..');
+// The React Portal app checkout (private): RP_APP_DIR, or react-portal next to this repo in the TurboForge workspace.
+// These checks run against its docs; without it the file is skipped.
+const REPO = process.env.RP_APP_DIR || join(ROOT, '..', 'react-portal');
 const DIST = process.argv.includes('--dist');
+/** rpf-core's guides (the source of the built-in skills). */
+const GUIDES = join(dirname(fileURLToPath(import.meta.resolve('@quixomatic/rpf-core/package.json'))), 'guides');
 const HOME = mkdtempSync(join(tmpdir(), 'rpforge-knowledge-'));
 
 let failures = 0;
@@ -78,6 +82,10 @@ interface ManifestEntry {
     fields?: { name: string; type: string; enum?: string[] }[];
 }
 const MANIFEST_DIR = join(REPO, 'docs', 'api-manifest');
+if (!existsSync(MANIFEST_DIR)) {
+    console.log('SKIP  knowledge: no React Portal checkout with docs/api-manifest (set RP_APP_DIR)');
+    process.exit(0);
+}
 const entries = new Map<string, ManifestEntry>();
 /** Reads every manifest page's JSON block into `entries` (id → entry). */
 function loadManifest(dir: string): void {
@@ -578,11 +586,8 @@ try {
 
     /* ---------------- 4. rpf orient ---------------- */
 
-    const skill = readFileSync(join(ROOT, '..', 'forge-core', 'guides', 'react-portal', 'SKILL.md'), 'utf8');
-    const compMd = readFileSync(
-        join(ROOT, '..', 'forge-core', 'guides', 'react-portal', 'references', 'components.md'),
-        'utf8'
-    );
+    const skill = readFileSync(join(GUIDES, 'react-portal', 'SKILL.md'), 'utf8');
+    const compMd = readFileSync(join(GUIDES, 'react-portal', 'references', 'components.md'), 'utf8');
     const card = anatomyText(compMd);
     ok(
         'anatomy card: extracted from components.md',

@@ -31,6 +31,7 @@ import { VERSION } from '#src/version.ts';
 import { makeProfiles } from './forge-profiles.ts';
 import { makeUpdate, markRunningHere, startUpdate } from './update.ts';
 import { makeCreate } from './forge-create.ts';
+import { requireForge } from './forge-addon.ts';
 import { bundledSkillsDir } from './skills.ts';
 import type { ForgeLock } from '@quixomatic/rpf-core/forge-lock.ts';
 import {
@@ -55,18 +56,6 @@ import {
 
 type Run = (fn: (ctx: Ctx) => Promise<void> | void) => (...a: any[]) => Promise<void>;
 
-/** Where the Forge server and app live: the package's assets, or the repo's forge-app sources (source runs). */
-function forgeAssets(): { server: string; appDir: string; fromSource: boolean } {
-    const here = dirname(fileURLToPath(import.meta.url));
-    // From source (src/commands in the repo, run with bun): the server's TypeScript directly and forge-app's own
-    // fresh client build. The bundle (dist/cli.mjs) only ever uses its own assets.
-    if (basename(here) === 'commands') {
-        const app = resolve(here, '..', '..', '..', 'forge-app');
-        return { server: join(app, 'src', 'server', 'index.ts'), appDir: join(app, 'dist', 'app'), fromSource: true };
-    }
-    const assets = join(here, '..', 'assets', 'forge-app');
-    return { server: join(assets, 'server.mjs'), appDir: join(assets, 'app'), fromSource: false };
-}
 
 /**
  * The functions the Forge server uses from forge-core (see packages/forge-app/src/server/core.ts).
@@ -317,14 +306,15 @@ async function forge(ctx: Ctx, dir: string | undefined, o: ForgeOpts) {
         : null;
     const control = boot ? openControl(boot.controlFd) : null;
     const kind = boot ? 'desktop' : 'browser';
-    const a = forgeAssets();
+    // The add-on (@quixomatic/rpf-forge): offered for install when missing (the desktop app sets RPF_FORGE_DIR).
+    const a = await requireForge(ctx.interactive && !boot);
     if (!existsSync(a.server) || !existsSync(join(a.appDir, 'index.html')))
         throw new CliError(
             EXIT.failed,
             'forge_app_missing',
             a.fromSource
-                ? 'The Forge app is not built: run `bun run build` in packages/forge-app'
-                : 'The Forge app is missing from this install: reinstall rpf'
+                ? `The Forge app is not built: run \`pnpm run build\` in ${a.dir}`
+                : `The Forge add-on in ${a.dir} is incomplete: reinstall @quixomatic/rpf-forge`
         );
     const target = boot?.open || dir || ctx.opts.dir;
     const open = target ? resolve(target) : findWorkspace(process.cwd()) || undefined;

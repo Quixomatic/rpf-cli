@@ -22,24 +22,36 @@ import { markRunningHere } from './update.ts';
 
 type Run = (fn: (ctx: Ctx) => Promise<void> | void) => (...a: any[]) => Promise<void>;
 
-/** The dev host's built assets: the package's assets/dev-host, else the repo's packages/dev-host/dist (source runs). */
+/** The dev host's built assets: the package's assets/dev-host, else the linked rpf-dev-host's dist (source runs). */
 export function assetsDir(): string {
     const here = dirname(fileURLToPath(import.meta.url));
-    // From source (src/commands in the repo), the dev host's own fresh build wins over a copy left in rpforge/assets
-    // by a CLI build. The bundle (dist/cli.mjs) only ever uses its own assets: three levels up from an installed
-    // package is the global node_modules, where a package that happens to be named dev-host must never be served.
+    // From source (src/commands in a checkout), the dev host's own fresh build (the workspace-linked
+    // @quixomatic/rpf-dev-host) wins over a copy left in assets/ by a CLI build. The bundle (dist/cli.mjs) only ever
+    // uses its own assets.
     const fromSource = basename(here) === 'commands';
     const candidates = fromSource
-        ? [resolve(here, '..', '..', '..', 'dev-host', 'dist'), join(here, '..', '..', 'assets', 'dev-host')]
+        ? [linkedDevHost(), join(here, '..', '..', 'assets', 'dev-host')].filter(Boolean)
         : [join(here, '..', 'assets', 'dev-host')];
     for (const c of candidates) if (existsSync(join(c, 'boot.js'))) return c;
     throw new CliError(
         EXIT.failed,
         'dev_host_missing',
         fromSource
-            ? 'The dev host assets are missing: build packages/dev-host (bun run build there)'
+            ? 'The dev host assets are missing: build rpf-dev-host (pnpm run build there)'
             : 'The dev host assets are missing from this install: reinstall rpf'
     );
+}
+
+/**
+ * The workspace-linked (or installed) @quixomatic/rpf-dev-host's dist folder, for source runs.
+ * @returns the folder, or '' when the package can't be resolved
+ */
+function linkedDevHost(): string {
+    try {
+        return dirname(fileURLToPath(import.meta.resolve('@quixomatic/rpf-dev-host/package.json'))) + '/dist';
+    } catch {
+        return '';
+    }
 }
 
 /** Opens a URL in the default browser. */

@@ -12,9 +12,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-// `.plans/<slug>.md` is a public workspace folder now (rpf plan check, Forge's plans), so only the names of this
-// repository's own (gitignored) plan files count as internal references. Without that folder nothing matches.
-const PLANS_DIR = join(ROOT, '..', '..', '.plans');
+// `.plans/<slug>.md` is a public workspace folder now (rpf plan check, Forge's plans), so only the names of the
+// private React Portal checkout's own (gitignored) plan files count as internal references (RP_APP_DIR, or
+// react-portal next to this repo in the TurboForge workspace). Without that folder nothing matches.
+const PLANS_DIR = join(process.env.RP_APP_DIR || join(ROOT, '..', 'react-portal'), '.plans');
 const INTERNAL_PLANS = existsSync(PLANS_DIR)
     ? '\\.plans\\/(?:' +
       readdirSync(PLANS_DIR)
@@ -55,62 +56,18 @@ console.log(
     `${info.name}@${info.version}: ${files.length} files, ${(info.size / 1024).toFixed(0)} KB packed, ${(info.unpackedSize / 1024).toFixed(0)} KB unpacked`
 );
 const SKILL_FILE = /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$/;
-// The examples library (packages/rpforge/examples): index.json and one folder per example, text files only.
+// The examples library (rpf-core's examples, copied by the build): index.json and one folder per example, text files.
 const EXAMPLE_FILE = /^examples\/(index\.json|[a-z0-9-]+\/[A-Za-z0-9@_./-]+\.(md|tsx|ts|js|mjs|json|css))$/;
 // The dev host's build (rpf dev): JS chunks, their license notes, the kit's CSS deps and two JSON manifests.
 const DEV_HOST_FILE =
     /^assets\/dev-host\/((boot|stage)\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
-// Forge's build (rpf forge): the server bundle, the client (index.html, hashed assets, favicon) and its notices.
-const FORGE_FILE =
-    /^assets\/forge-app\/(server\.mjs|THIRD_PARTY_NOTICES\.txt|app\/(index\.html|favicon\.svg|assets\/[A-Za-z0-9_.-]+\.(js|css|woff2)))$/;
 for (const f of files) {
-    if (!DEV_HOST_FILE.test(f) && !FORGE_FILE.test(f) && !EXAMPLE_FILE.test(f)) console.log('  ' + f);
-    if (
-        !ALLOWED.has(f) &&
-        !SKILL_FILE.test(f) &&
-        !EXAMPLE_FILE.test(f) &&
-        !DEV_HOST_FILE.test(f) &&
-        !FORGE_FILE.test(f)
-    )
+    if (!DEV_HOST_FILE.test(f) && !EXAMPLE_FILE.test(f)) console.log('  ' + f);
+    if (!ALLOWED.has(f) && !SKILL_FILE.test(f) && !EXAMPLE_FILE.test(f) && !DEV_HOST_FILE.test(f))
         fail(`unexpected file in the package: ${f}`);
 }
-const forgeFiles = files.filter((f) => FORGE_FILE.test(f));
-console.log(`  assets/forge-app: ${forgeFiles.length} files`);
-for (const want of [
-    'assets/forge-app/server.mjs',
-    'assets/forge-app/app/index.html',
-    'assets/forge-app/THIRD_PARTY_NOTICES.txt',
-])
-    if (!files.includes(want)) fail('missing from the package: ' + want);
-// Forge may carry the host kit's logo and nothing else of the app; no internal references either. And no reference
-// UI's names or brand: Forge is written fresh (design §1a), so its build must not name the product it mirrors.
-const FORGE_MARKERS: [RegExp, string][] = [
-    [/GlideRecord|@servicenow\/glide|@servicenow\/sdk/, 'ServiceNow server code'],
-    [
-        /portal-host[\/]src[\/](runtime|portal|portal-host|studio)[\/]|instance-init-core|portal-router/,
-        'the host runtime',
-    ],
-    [/seed-template|seedPortal\(/, 'the demo seed'],
-    [/RP_PASSWORD=\S|james\.freund|dev189813/, 'local settings'],
-    [
-        new RegExp(INTERNAL_PLANS + /|\bsaleswon\b|\bx_saw_|TurboForge[\\/]react-portal/.source, 'i'),
-        'internal references',
-    ],
-    [/\bt3[ ._-]?code\b|\bt3\.gg\b|\bt3tools\b|pingdotgg/i, 'the reference UI’s name or brand'],
-];
-// The Claude Agent SDK is a normal npm dependency of rpf (proprietary license): npm installs it from Anthropic, and
-// Forge imports it at runtime. Its code must never be inlined into Forge's bundle, which would redistribute it.
-{
-    const server = readFileSync(join(ROOT, 'assets/forge-app/server.mjs'), 'utf8');
-    // Log tags of the SDK's own Query class: present in its code, absent from ours.
-    if (/\[Query\.(readMessages|streamInput|handleControlRequest)\]/.test(server))
-        fail('assets/forge-app/server.mjs inlines the Claude Agent SDK (it must stay an external import)');
-    if (!/import\(\s*["']@anthropic-ai\/claude-agent-sdk["']\s*\)/.test(server))
-        fail('assets/forge-app/server.mjs no longer imports @anthropic-ai/claude-agent-sdk at runtime');
-    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-    if (!pkg.dependencies?.['@anthropic-ai/claude-agent-sdk'])
-        fail('@anthropic-ai/claude-agent-sdk must be a runtime dependency of rpf (Forge imports it, never bundles it)');
-}
+// Forge is the @quixomatic/rpf-forge add-on (its own check-pack covers its build): nothing of it ships here.
+if (files.some((f) => f.startsWith('assets/forge-app/'))) fail('assets/forge-app is in the package (Forge is rpf-forge)');
 // Every bare package the shipped entry points import at runtime must be an rpf dependency: an installed rpf resolves
 // them from its own node_modules, and nothing else is there (an undeclared one crashes `rpf forge` on start). Node
 // built-ins are the exception. This runs under Bun, whose builtinModules also lists `bun`, `bun:*`, `undici` and `ws`
@@ -126,7 +83,7 @@ const FORGE_MARKERS: [RegExp, string][] = [
     const nodeBuiltins = new Set(
         builtinModules.filter((m) => !['ws', 'undici', 'bun'].includes(m) && !m.startsWith('bun:'))
     );
-    for (const entry of ['dist/cli.mjs', 'dist/update-helper.mjs', 'assets/forge-app/server.mjs']) {
+    for (const entry of ['dist/cli.mjs', 'dist/update-helper.mjs']) {
         const code = readFileSync(join(ROOT, entry), 'utf8');
         const specs = new Set<string>();
         // Static imports and re-exports at the start of a line (bundles emit them there), and dynamic imports.
@@ -142,13 +99,6 @@ const FORGE_MARKERS: [RegExp, string][] = [
                     `${entry} imports "${spec}" at runtime, but ${name} is not a dependency of rpf (bundle it or add it)`
                 );
         }
-    }
-}
-for (const f of forgeFiles.filter((x) => /\.(mjs|js|html|css)$/.test(x))) {
-    const text = readFileSync(join(ROOT, f), 'utf8');
-    for (const [re, what] of FORGE_MARKERS) {
-        const m = text.match(re);
-        if (m) fail(`${f} contains ${what}: "${m[0]}"`);
     }
 }
 const devHostFiles = files.filter((f) => DEV_HOST_FILE.test(f));
@@ -176,10 +126,15 @@ for (const f of devHostFiles.filter((x) => /\.(js|json)$/.test(x))) {
         if (m) fail(`${f} contains ${what}: "${m[0]}"`);
     }
 }
-const kitCheck = spawnSync(process.execPath, ['run', join(ROOT, '..', 'dev-host', 'scripts', 'check-kit.ts')], {
-    encoding: 'utf8',
-});
-if (kitCheck.status !== 0) fail('dev-host kit check: ' + (kitCheck.stdout || '').trim());
+// The dev host's kit drift check, when its sources are here (the TurboForge workspace links rpf-dev-host).
+{
+    const devHost = dirname(fileURLToPath(import.meta.resolve('@quixomatic/rpf-dev-host/package.json')));
+    const script = join(devHost, 'scripts', 'check-kit.ts');
+    if (existsSync(script)) {
+        const kitCheck = spawnSync(process.execPath, ['run', script], { encoding: 'utf8' });
+        if (kitCheck.status !== 0) fail('dev-host kit check: ' + (kitCheck.stdout || '').trim());
+    }
+}
 const skillFiles = files.filter((f) => SKILL_FILE.test(f));
 for (const want of [
     'CHANGELOG.md',
@@ -204,7 +159,7 @@ const MARKERS: [RegExp, string][] = [
         'ServiceNow server code (Glide / Fluent)',
     ],
     [/from ["'][^"']*portal-host[^"']*["']|\/\/ [^\n]*portal-host\//, 'the React Portal host (packages/portal-host)'],
-    // The theme color code is forge-core's own (MIT, ../forge-core/src/color/); the host's registry module isn't.
+    // The theme color code is rpf-core's own (MIT, rpf-core/src/color/); the host's registry module isn't.
     [/utilities:color'\s*:|__REACT_PORTAL__/, 'the host runtime registry'],
     [
         /\/\/ [^\n]*\.\.\/\.\.\/src\/(server|fluent|client)\//,
@@ -237,10 +192,13 @@ for (const f of skillFiles) {
         if (m) fail(`${f} contains ${what}: "${m[0]}"`);
     }
 }
-// Which sources went in (Bun's path comments): only rpforge, forge-core and forge-mcp.
+// Which sources went in (Bun's path comments): only rpf's own, rpf-core's and rpf-mcp's (workspace-linked siblings
+// or installed packages).
 const sources = [...new Set(Array.from(bundle.matchAll(/^\/\/ (\S+\.(?:ts|js|mjs|json))$/gm), (m) => m[1]))];
 for (const s of sources)
-    if (!/^(src\/|\.\.\/forge-core\/src\/|\.\.\/forge-mcp\/src\/|package\.json$)/.test(s))
+    if (
+        !/^(src\/|(\.\.\/|node_modules\/@quixomatic\/)rpf-(core|mcp)\/src\/|(\.\.\/rpf-core\/)?package\.json$)/.test(s)
+    )
         fail(`unexpected source in the bundle: ${s}`);
 console.log(`skills: ${skillFiles.length} files`);
 // The examples are public text and original code: the skills' markers, React Portal's own component sources never

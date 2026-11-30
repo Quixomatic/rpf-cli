@@ -31,8 +31,8 @@ import { buildProgram } from '#src/program.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = process.argv.includes('--dist');
-// The source of the skills is forge-core's guides; the built package carries a copy in skills/ (checked equal below).
-const GUIDES = join(ROOT, '..', 'forge-core', 'guides');
+// The source of the skills is rpf-core's guides; the built package carries a copy in skills/ (checked equal below).
+const GUIDES = join(dirname(fileURLToPath(import.meta.resolve('@quixomatic/rpf-core/package.json'))), 'guides');
 const SKILLS = DIST ? join(ROOT, 'skills') : GUIDES;
 const HOME = mkdtempSync(join(tmpdir(), 'rpforge-skills-'));
 const CLAUDE_HOME = join(HOME, 'claude-home');

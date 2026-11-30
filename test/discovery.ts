@@ -16,18 +16,25 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { approxTokens, ORIENT_BUDGETS, ORIENT_TOTAL_BUDGET } from '@quixomatic/rpf-core/orient.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const REPO = join(ROOT, '..', '..');
+// The React Portal app checkout (private): RP_APP_DIR, or react-portal next to this repo in the TurboForge workspace.
+// These checks run against its docs; without it the file is skipped.
+const REPO = process.env.RP_APP_DIR || join(ROOT, '..', 'react-portal');
 const DIST = process.argv.includes('--dist');
 const HOME = mkdtempSync(join(tmpdir(), 'rpforge-discovery-'));
 // The repository's docs:patterns script renders the seeded pages the fake serves (test-only import).
-const lib: any = await import(join(REPO, 'scripts', 'docs-patterns', 'patterns-lib.mjs'));
+const LIB = join(REPO, 'scripts', 'docs-patterns', 'patterns-lib.mjs');
+if (!existsSync(LIB)) {
+    console.log('SKIP  discovery: no React Portal checkout (set RP_APP_DIR)');
+    process.exit(0);
+}
+const lib: any = await import(pathToFileURL(LIB).href);
 
 let failures = 0;
 /**

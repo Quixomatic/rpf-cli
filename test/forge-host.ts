@@ -11,6 +11,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { forgeDir } from '#src/commands/forge-addon.ts';
 import { askHandoff, describeHolder, enterLink, readForgeKeys, takeForgeLock } from '#src/commands/forge-host.ts';
 import { forgeLockFile, readForgeLock } from '@quixomatic/rpf-core/forge-lock.ts';
 
@@ -39,8 +40,8 @@ async function until(fn: () => boolean, ms = 20_000): Promise<boolean> {
     return fn();
 }
 
-if (!existsSync(join(import.meta.dir, '..', '..', 'forge-app', 'dist', 'app', 'index.html'))) {
-    console.log('SKIP  forge-app is not built (bun run build in packages/forge-app)');
+if (!forgeDir() || !existsSync(join(forgeDir(), 'dist', 'app', 'index.html'))) {
+    console.log('SKIP  @quixomatic/rpf-forge is not installed or not built (pnpm run build in rpf-forge)');
     process.exit(0);
 }
 
