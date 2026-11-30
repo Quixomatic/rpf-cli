@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
-import type { Command } from 'commander';
+import { Option, type Command } from 'commander';
 import { CredentialStore, rpforgeHome } from '@quixomatic/forge-core/profiles/store.ts';
 import { findWorkspace } from '@quixomatic/forge-core/profiles/profiles.ts';
 import { readManifest } from '@quixomatic/forge-core/workspace/manifest.ts';
@@ -32,6 +32,17 @@ import { makeProfiles } from './forge-profiles.ts';
 import { makeUpdate, markRunningHere, startUpdate } from './update.ts';
 import { makeCreate } from './forge-create.ts';
 import { bundledSkillsDir } from './skills.ts';
+import type { ForgeLock } from '@quixomatic/forge-core/forge-lock.ts';
+import {
+    askHandoff,
+    describeHolder,
+    enterLink,
+    EXIT_CONFLICT,
+    openControl,
+    readBootstrap,
+    readForgeKeys,
+    takeForgeLock,
+} from './forge-host.ts';
 
 /**
  * `rpf forge [dir]`: the local agent workspace (.plans/rpf-forge-design.md). Starts one server on 127.0.0.1 that
@@ -277,7 +288,35 @@ function openBrowser(url: string): void {
     spawn(cmd, args, { stdio: 'ignore', detached: true }).unref();
 }
 
-async function forge(ctx: Ctx, dir: string | undefined, o: { port?: string; open?: boolean; newKey?: boolean }) {
+/** `rpf forge`'s options (the bootstrap fd is the desktop app's, hidden from help). */
+interface ForgeOpts {
+    port?: string;
+    open?: boolean;
+    newKey?: boolean;
+    bootstrapFd?: string;
+}
+
+/**
+ * `rpf forge`, in both hosts (.plans/forge-desktop.md D1): in a terminal it serves Forge for a browser tab; with
+ * `--bootstrap-fd` the Forge desktop app runs this same startup as its server child and talks to it over fds 3 and 4
+ * (forge-host.ts). Either way only one Forge runs per rpf home: when one already does, this hands off to it.
+ * @param ctx the command context
+ * @param dir the folder argument
+ * @param o the options
+ */
+async function forge(ctx: Ctx, dir: string | undefined, o: ForgeOpts) {
+    // The desktop app's settings come first: everything below depends on them. Closing the pipe later means "stop".
+    let stopRequested = false;
+    let stop: () => Promise<void> = async () => {
+        stopRequested = true;
+    };
+    const boot = o.bootstrapFd
+        ? await readBootstrap(parseInt(o.bootstrapFd, 10), () => void stop()).catch((e) => {
+              throw new CliError(EXIT.failed, 'bad_bootstrap', (e as Error).message);
+          })
+        : null;
+    const control = boot ? openControl(boot.controlFd) : null;
+    const kind = boot ? 'desktop' : 'browser';
     const a = forgeAssets();
     if (!existsSync(a.server) || !existsSync(join(a.appDir, 'index.html')))
         throw new CliError(
@@ -287,58 +326,171 @@ async function forge(ctx: Ctx, dir: string | undefined, o: { port?: string; open
                 ? 'The Forge app is not built: run `bun run build` in packages/forge-app'
                 : 'The Forge app is missing from this install: reinstall rpf'
         );
-    const target = dir || ctx.opts.dir;
+    const target = boot?.open || dir || ctx.opts.dir;
     const open = target ? resolve(target) : findWorkspace(process.cwd()) || undefined;
+    const home = rpforgeHome();
+
+    // One Forge per rpf home: chats and the edit ledger aren't safe for two writers.
+    const lock = await takeForgeLock(home, kind, VERSION);
+    if (!lock.acquired) {
+        if (control) {
+            // The app decides what happens (its hand-off dialog); this server never starts.
+            control.send({ type: 'conflict', holder: lock.holder });
+            await control.close();
+            process.exit(EXIT_CONFLICT);
+        }
+        await handOff(ctx, home, lock.holder, open, o.open !== false);
+        return;
+    }
+
     const mod = await import(pathToFileURL(a.server).href);
     const core = makeForgeCore();
-    // The update button (forge-app/src/server/updater.ts), like the reference app's quitAndInstall: a detached
-    // helper gets the job and this process exits, because on Windows npm can't replace the native modules it has
-    // open. The helper installs, then starts `rpf forge` again on the same port with the same run key (kept in the
-    // rpf home), so open tabs reconnect; it runs in the background from then on, its output in the update folder.
-    core.update.quitAndInstall = async () => {
-        const entry = process.argv[1] || '';
-        if (!entry || !existsSync(entry)) throw new Error(`Couldn't find rpf's entry script (${entry || 'unknown'}).`);
-        const port = parseInt(new URL(server.url).port, 10);
-        const next = relaunchCommand(process.execPath, process.execArgv, process.argv, port);
-        const { job } = startUpdate({ waitPid: process.pid, relaunch: { ...next, cwd: process.cwd(), port } });
-        ctx.out.info(
-            `[rpf forge] Updating to rpf ${job.target}: Forge stops now, installs, and starts again in the background on port ${port}.`
-        );
-        ctx.out.info(`[rpf forge] Progress: ${job.files.log}`);
-        ctx.out.info(`[rpf forge] Forge's output after the restart: ${job.files.forgeLog}`);
-        // A moment first, so the request that asked for the update gets its answer.
-        setTimeout(() => void stop(), QUIT_DELAY_MS);
-        return { id: job.id, target: job.target, log: job.files.log };
+    if (boot) {
+        // The app brings its own rpf and updates itself (D5); the npm install's update flow doesn't apply here.
+        const npm = core.update;
+        const why = 'The Forge app updates itself with its bundled rpf; app updates arrive in a later version';
+        core.update = {
+            ...npm,
+            state: () => ({ ...npm.state(), disabled: why }),
+            check: async () => ({ ...npm.state(), disabled: why }),
+        };
+    } else {
+        // The update button (forge-app/src/server/updater.ts), like the reference app's quitAndInstall: a detached
+        // helper gets the job and this process exits, because on Windows npm can't replace the native modules it has
+        // open. The helper installs, then starts `rpf forge` again on the same port with the same run key (kept in
+        // the rpf home), so open tabs reconnect; it runs in the background from then on, its output in the update
+        // folder.
+        core.update.quitAndInstall = async () => {
+            const entry = process.argv[1] || '';
+            if (!entry || !existsSync(entry))
+                throw new Error(`Couldn't find rpf's entry script (${entry || 'unknown'}).`);
+            const port = parseInt(new URL(server.url).port, 10);
+            const next = relaunchCommand(process.execPath, process.execArgv, process.argv, port);
+            const { job } = startUpdate({ waitPid: process.pid, relaunch: { ...next, cwd: process.cwd(), port } });
+            ctx.out.info(
+                `[rpf forge] Updating to rpf ${job.target}: Forge stops now, installs, and starts again in the background on port ${port}.`
+            );
+            ctx.out.info(`[rpf forge] Progress: ${job.files.log}`);
+            ctx.out.info(`[rpf forge] Forge's output after the restart: ${job.files.forgeLog}`);
+            // A moment first, so the request that asked for the update gets its answer.
+            setTimeout(() => void stop(), QUIT_DELAY_MS);
+            return { id: job.id, target: job.target, log: job.files.log };
+        };
+    }
+    const host = control
+        ? { kind: 'desktop' as const, focus: (path: string) => control.send({ type: 'focus', path }) }
+        : // The desktop app taking over asks a browser-mode Forge to stop (forge-app/src/server/host.ts).
+          { kind: 'browser' as const, quit: () => void stop() };
+    let server: any;
+    try {
+        server = await mod.startForge({
+            core,
+            appDir: a.appDir,
+            open,
+            port: boot?.port ?? (o.port ? parseInt(o.port, 10) : undefined),
+            newKey: !!o.newKey,
+            // The replay model is for building Forge itself; never on in an installed rpf.
+            devMock: a.fromSource && process.env.FORGE_DEV_MOCK === '1',
+            log: (s: string) => ctx.out.info(`[rpf forge] ${s}`),
+            host,
+        });
+    } catch (e) {
+        lock.release();
+        throw e;
+    }
+    const port = parseInt(new URL(server.url).port, 10);
+    lock.setPort(port);
+    /** Ctrl+C / SIGTERM / the app closing the bootstrap pipe / a hand-off quit: closes the server, then exits. */
+    stop = async () => {
+        stop = async () => {};
+        await server.close();
+        lock.release();
+        await control?.close();
+        process.exit(0);
     };
-    const server = await mod.startForge({
-        core,
-        appDir: a.appDir,
-        open,
-        port: o.port ? parseInt(o.port, 10) : undefined,
-        newKey: !!o.newKey,
-        // The replay model is for building Forge itself; never on in an installed rpf.
-        devMock: a.fromSource && process.env.FORGE_DEV_MOCK === '1',
-        log: (s: string) => ctx.out.info(`[rpf forge] ${s}`),
-    });
-    if (ctx.opts.json) process.stdout.write(JSON.stringify({ url: server.url, enterUrl: server.enterUrl }) + '\n');
+    if (control) {
+        control.send({
+            type: 'ready',
+            url: server.url,
+            port,
+            pid: process.pid,
+            path: server.projectId ? `/p/${server.projectId}` : '/',
+            run: server.keys.run,
+            csrf: server.keys.csrf,
+        });
+        ctx.out.info(`[rpf forge] serving the Forge app on ${server.url}`);
+    } else if (ctx.opts.json)
+        process.stdout.write(JSON.stringify({ url: server.url, enterUrl: server.enterUrl }) + '\n');
     else {
         ctx.out.info('');
         ctx.out.info(`  rpf forge: ${server.enterUrl}`);
         ctx.out.info('  This link opens Forge on this machine only. Ctrl+C to stop.');
     }
-    if (o.open !== false) openBrowser(server.enterUrl);
+    if (!control && o.open !== false) openBrowser(server.enterUrl);
     runState.keepRunning = true;
-    // Recorded while it runs, so `rpf update` can warn that it holds this install's files, or ask it to update itself.
-    markRunningHere('forge', { port: parseInt(new URL(server.url).port, 10), handoff: true });
+    // Recorded while it runs, so `rpf update` can warn that it holds this install's files, or ask it to update itself
+    // (never the app's server: the app updates itself).
+    markRunningHere('forge', { port, handoff: !control });
     // An earlier update's leftover old copy (.rpf-*), if nothing holds it any more.
-    core.update.cleanup();
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
-    /** Ctrl+C / SIGTERM: closes the server, then exits. */
-    async function stop() {
-        await server.close();
-        process.exit(0);
+    if (!control) core.update.cleanup();
+    process.once('SIGINT', () => void stop());
+    process.once('SIGTERM', () => void stop());
+    // The app closed the pipe while the server was still starting.
+    if (stopRequested) await stop();
+}
+
+/**
+ * The second Forge's side of the hand-off: opens the project in the Forge that runs, and brings it forward (the
+ * desktop app focuses its window; for a browser-mode Forge this opens a tab with its enter link).
+ * @param ctx the command context
+ * @param home the rpf home
+ * @param holder the running Forge's lock record
+ * @param open the folder to open there, if any
+ * @param openTab whether to open a browser tab when the holder can't focus itself (false with --no-open)
+ */
+async function handOff(
+    ctx: Ctx,
+    home: string,
+    holder: ForgeLock,
+    open: string | undefined,
+    openTab: boolean
+): Promise<void> {
+    if (!holder.port)
+        throw new CliError(
+            EXIT.failed,
+            'forge_starting',
+            `Forge is already starting: ${describeHolder(holder)}. Try again in a moment.`
+        );
+    let r;
+    try {
+        r = await askHandoff(home, holder.port, { open, focus: true });
+    } catch (e) {
+        throw new CliError(
+            EXIT.failed,
+            'forge_handoff_failed',
+            `Forge is already running: ${describeHolder(holder)}, but it didn't take the hand-off (${(e as Error).message}).`
+        );
     }
+    const link = enterLink(readForgeKeys(home, holder.port), r.path);
+    if (ctx.opts.json)
+        process.stdout.write(
+            JSON.stringify({
+                handedOff: true,
+                host: r.host,
+                pid: r.pid,
+                url: `http://127.0.0.1:${holder.port}`,
+                projectId: r.projectId,
+                focused: r.focused,
+            }) + '\n'
+        );
+    else {
+        ctx.out.info(
+            `Forge is already running: ${describeHolder(holder)}. One Forge runs per rpf home, so this hands off to it.`
+        );
+        if (open) ctx.out.info(`Opened ${open} there.`);
+        if (!r.focused) ctx.out.info(`  ${link}`);
+    }
+    if (!r.focused && openTab) openBrowser(link);
 }
 
 /** After the update answer is sent, Forge waits this long before it closes and exits. */
@@ -383,6 +535,8 @@ export function registerForge(program: Command, run: Run): void {
         .description('Open Forge, the local agent workspace for React Portal projects, in your browser')
         .option('--port <n>', 'listen on this port (default: the last one used, else a free one)')
         .option('--no-open', 'print the link instead of opening the browser')
-        .option('--new-key', 'rotate the local run key (browsers that entered before must use the new link)');
+        .option('--new-key', 'rotate the local run key (browsers that entered before must use the new link)')
+        // The Forge desktop app's launch (forge-host.ts): settings on this fd, control messages on the next one.
+        .addOption(new Option('--bootstrap-fd <n>').hideHelp());
     cmd.action(run((ctx) => forge(ctx, cmd.args[0], cmd.opts())));
 }

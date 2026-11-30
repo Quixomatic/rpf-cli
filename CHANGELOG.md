@@ -3,7 +3,11 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
-## 0.3.6 (2026-11-30)
+## 0.3.7 (2026-11-30)
+
+### Added
+
+- **One Forge per rpf home.** `~/.rpforge/forge.lock` records the running Forge; a second `rpf forge <dir>` opens that folder in the running one (or its window) and exits, instead of two Forges writing the same chats. Files written by a newer rpf or the coming desktop app (their `format` is newer) are still read but never overwritten (`config.json`, `credentials.enc`, `forge.json`, projects, chats). A hidden `--bootstrap-fd` starts Forge under the desktop app (groundwork; the app itself isn't released).
 
 ### Fixed
 
@@ -25,6 +29,8 @@ level (`rpf doctor`), not the version number.
   chat only", and the server refuses such a turn (`claude_account_mismatch`) instead of resuming under another account.
   Moving a chat between connections reopens its Claude Code session with the new connection's environment rather than
   reusing the old process.
+
+## 0.3.6 (2026-11-29)
 
 ### Added
 
