@@ -87,6 +87,7 @@
     "devDependencies": {
         "@quixomatic/rpf-core": "workspace:*",
         "@quixomatic/rpf-dev-host": "workspace:*",
+        "@quixomatic/rpf-forge": "workspace:*",
         "@quixomatic/rpf-mcp": "workspace:*",
         "@types/bun": "latest",
         "@types/node": "24.x",
