@@ -56,7 +56,6 @@ import {
 
 type Run = (fn: (ctx: Ctx) => Promise<void> | void) => (...a: any[]) => Promise<void>;
 
-
 /**
  * The functions the Forge server uses from forge-core (see packages/forge-app/src/server/core.ts).
  */

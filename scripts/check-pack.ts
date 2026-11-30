@@ -67,7 +67,8 @@ for (const f of files) {
         fail(`unexpected file in the package: ${f}`);
 }
 // Forge is the @quixomatic/rpf-forge add-on (its own check-pack covers its build): nothing of it ships here.
-if (files.some((f) => f.startsWith('assets/forge-app/'))) fail('assets/forge-app is in the package (Forge is rpf-forge)');
+if (files.some((f) => f.startsWith('assets/forge-app/')))
+    fail('assets/forge-app is in the package (Forge is rpf-forge)');
 // Every bare package the shipped entry points import at runtime must be an rpf dependency: an installed rpf resolves
 // them from its own node_modules, and nothing else is there (an undeclared one crashes `rpf forge` on start). Node
 // built-ins are the exception. This runs under Bun, whose builtinModules also lists `bun`, `bun:*`, `undici` and `ws`
@@ -196,9 +197,7 @@ for (const f of skillFiles) {
 // or installed packages).
 const sources = [...new Set(Array.from(bundle.matchAll(/^\/\/ (\S+\.(?:ts|js|mjs|json))$/gm), (m) => m[1]))];
 for (const s of sources)
-    if (
-        !/^(src\/|(\.\.\/|node_modules\/@quixomatic\/)rpf-(core|mcp)\/src\/|(\.\.\/rpf-core\/)?package\.json$)/.test(s)
-    )
+    if (!/^(src\/|(\.\.\/|node_modules\/@quixomatic\/)rpf-(core|mcp)\/src\/|(\.\.\/rpf-core\/)?package\.json$)/.test(s))
         fail(`unexpected source in the bundle: ${s}`);
 console.log(`skills: ${skillFiles.length} files`);
 // The examples are public text and original code: the skills' markers, React Portal's own component sources never

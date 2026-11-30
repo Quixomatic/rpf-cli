@@ -12,12 +12,7 @@ import {
     tokenRequest,
 } from '@quixomatic/rpf-core/auth.ts';
 import { authorizeUrl, openBrowser, revoke, waitForCode } from '@quixomatic/rpf-core/login.ts';
-import {
-    CredentialStore,
-    memoryTokenStore,
-    SECRET_FIELDS,
-    type Secrets,
-} from '@quixomatic/rpf-core/profiles/store.ts';
+import { CredentialStore, memoryTokenStore, SECRET_FIELDS, type Secrets } from '@quixomatic/rpf-core/profiles/store.ts';
 import {
     isAuthKind,
     KIND_SECRETS,

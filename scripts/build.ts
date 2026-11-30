@@ -82,7 +82,8 @@ const out = join(ROOT, 'dist', 'cli.mjs');
 const code = readFileSync(out, 'utf8').replace(/^#!.*\n/gm, '');
 writeFileSync(
     out,
-    `#!/usr/bin/env node\n// rpf ${pkg.version} (MIT). Built from rpf-cli, @quixomatic/rpf-core and @quixomatic/rpf-mcp.\n` + code
+    `#!/usr/bin/env node\n// rpf ${pkg.version} (MIT). Built from rpf-cli, @quixomatic/rpf-core and @quixomatic/rpf-mcp.\n` +
+        code
 );
 // The update helper (src/update-helper.mjs): a standalone script with only Node built-ins, never bundled, since it
 // runs on its own after Forge exits (copied out of the install folder first).
