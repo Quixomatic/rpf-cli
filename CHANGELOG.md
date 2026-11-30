@@ -3,7 +3,28 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
-## 0.3.6 (2026-11-29)
+## 0.3.6 (2026-11-30)
+
+### Fixed
+
+- **Several Claude connections each show their own account.** Forge probed only the first Claude connection, so a
+  second one (another `CLAUDE_CONFIG_DIR`, another account) showed the first one's status, account and plan limits.
+  Each Claude connection is now probed on its own, with its own binary, Variables and config folder, and cached per
+  connection (a changed folder, binary or Variable makes only that connection's status stale). Settings › Providers
+  shows each card's own status, account and version, its Refresh checks only that connection, and the top Refresh
+  checks them all. The composer's plan-limit banner, the limit that refuses a new turn, the model picker's "not signed
+  in" mark and the welcome page read the chat's (or card's) own connection.
+- **`~` in Claude paths.** The CLAUDE_CONFIG_DIR path and the binary path were passed to Claude Code as typed, so
+  `~/.claude_alternative` reached it as a folder literally named `~`. Both now expand `~` and `~\` to the home folder
+  (the folder is also resolved to an absolute path; a bare binary name stays a PATH lookup), everywhere they are used:
+  the probe, the chat's Claude Code session, a `CLAUDE_CONFIG_DIR` set in Variables, and the personal skills the `$`
+  menu and skill expansion read from the connection's folder. Settings keep the value as typed and show the folder in
+  use; the sign-in hint names it.
+- **Chats stay with their Claude account.** A chat's Claude session lives in the config folder it started in, so it now
+  continues only on Claude connections sharing that folder (T3 Code's rule): the model picker marks the others "new
+  chat only", and the server refuses such a turn (`claude_account_mismatch`) instead of resuming under another account.
+  Moving a chat between connections reopens its Claude Code session with the new connection's environment rather than
+  reusing the old process.
 
 ### Added
 
