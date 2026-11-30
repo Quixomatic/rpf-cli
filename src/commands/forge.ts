@@ -31,7 +31,7 @@ import { VERSION } from '#src/version.ts';
 import { makeProfiles } from './forge-profiles.ts';
 import { makeUpdate, markRunningHere, startUpdate } from './update.ts';
 import { makeCreate } from './forge-create.ts';
-import { requireForge } from './forge-addon.ts';
+import { relaunchedAfterUpdate, requireForge } from './forge-addon.ts';
 import { bundledSkillsDir } from './skills.ts';
 import type { ForgeLock } from '@quixomatic/rpf-core/forge-lock.ts';
 import {
@@ -306,7 +306,8 @@ async function forge(ctx: Ctx, dir: string | undefined, o: ForgeOpts) {
     const control = boot ? openControl(boot.controlFd) : null;
     const kind = boot ? 'desktop' : 'browser';
     // The add-on (@quixomatic/rpf-forge): offered for install when missing (the desktop app sets RPF_FORGE_DIR).
-    const a = await requireForge(ctx.interactive && !boot);
+    // After an update the helper starts Forge again with no terminal: install the add-on without asking (0.3.x → 1.x).
+    const a = await requireForge(ctx.interactive && !boot, relaunchedAfterUpdate(rpforgeHome()));
     if (!existsSync(a.server) || !existsSync(join(a.appDir, 'index.html')))
         throw new CliError(
             EXIT.failed,

@@ -12,6 +12,9 @@
   (`npm i -g @quixomatic/rpf-forge`); when it's missing, `rpf forge` offers to install it (or prints the command
   with `--json` / in CI). `rpf`, `rpf mcp` and `rpf dev` don't need it, and rpf's package is about half the size.
   The Forge server's own dependencies (the Claude Agent SDK, the terminal's PTY) moved with it.
+- **Updating keeps Forge.** `rpf update` (and Forge's update button) installs rpf and the add-on in one command, so
+  the two stay on the same release. Coming from 0.3.x, whose updater installs rpf alone: when the updater starts
+  Forge again and the add-on isn't there yet, `rpf forge` installs it by itself (no prompt) and starts.
 - **Split into public repositories**: [rpf-core](https://github.com/Quixomatic/rpf-core),
   [rpf-dev-host](https://github.com/Quixomatic/rpf-dev-host), [rpf-mcp](https://github.com/Quixomatic/rpf-mcp),
   [rpf-cli](https://github.com/Quixomatic/rpf-cli) (this package), [rpf-forge](https://github.com/Quixomatic/rpf-forge)

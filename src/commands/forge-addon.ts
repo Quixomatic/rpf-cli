@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as p from '@clack/prompts';
 import { installCommand } from '@quixomatic/rpf-core/update/update-check.ts';
+import { readResult } from '@quixomatic/rpf-core/update/update-job.ts';
 import { CliError, EXIT } from '../out.ts';
 import { VERSION } from '../version.ts';
 import { currentInstaller } from './update.ts';
@@ -89,10 +90,13 @@ export function findForge(): ForgeAssets | null {
 
 /**
  * The install command for the add-on at this rpf's version (the public packages release in lockstep).
+ * RPF_FORGE_INSTALL_SPEC (a tarball path or exact version) replaces the target, to test the install locally without
+ * publishing, as RPF_UPDATE_SPEC does for updates.
  * @returns the command, with the installer rpf itself came from
  */
 function install(): { cmd: string; args: string[]; text: string } {
-    return installCommand(currentInstaller(), `${FORGE_PACKAGE}@${VERSION}`);
+    const target = process.env.RPF_FORGE_INSTALL_SPEC?.trim() || `${FORGE_PACKAGE}@${VERSION}`;
+    return installCommand(currentInstaller(), target);
 }
 
 /** The install command as text (npm's when the installer is unknown). */
@@ -101,19 +105,43 @@ function installText(): string {
 }
 
 /**
- * The add-on's assets; when it isn't installed, offers to install it (interactive), else fails with the command.
+ * Whether this `rpf forge` is the update helper's relaunch: the helper records phase "relaunching" (with a successful
+ * install) in <home>/update/result.json right before it starts Forge again. This is how an rpf 0.3.x update reaches
+ * 1.0: the old helper installs only @quixomatic/rpf, then starts the new `rpf forge`, which finds no add-on.
+ * @param home the rpf home
+ * @returns true when Forge is being started again after an update
+ */
+export function relaunchedAfterUpdate(home: string): boolean {
+    const r = readResult(home);
+    return !!r && r.phase === 'relaunching' && r.ok;
+}
+
+/**
+ * The add-on's assets. When it isn't installed: installs it without asking when `auto` (the relaunch after an update,
+ * where Forge must come back by itself, or RPF_FORGE_AUTO_INSTALL=1), offers to install it when prompts are allowed,
+ * else fails with the command.
  * @param interactive whether prompts are allowed (a TTY, no --json, not CI)
+ * @param auto install without a prompt
  * @returns the assets
  */
-export async function requireForge(interactive: boolean): Promise<ForgeAssets> {
+export async function requireForge(interactive: boolean, auto = false): Promise<ForgeAssets> {
     const found = findForge();
     if (found) return found;
     const cmd = install();
     const why = `Forge is an add-on to rpf: ${FORGE_PACKAGE} isn't installed.`;
-    if (!interactive) throw new CliError(EXIT.failed, 'forge_not_installed', `${why} Install it: ${cmd.text}`);
-    const yes = await p.confirm({ message: `${why} Install it now (${cmd.text})?`, initialValue: true });
-    if (p.isCancel(yes) || !yes) throw new CliError(EXIT.failed, 'forge_not_installed', `Install it with: ${cmd.text}`);
-    const r = spawnSync(cmd.cmd, cmd.args, { stdio: 'inherit', shell: process.platform === 'win32' });
+    if (auto || process.env.RPF_FORGE_AUTO_INSTALL === '1')
+        process.stderr.write(`[rpf forge] ${why} Installing it: ${cmd.text}\n`);
+    else if (!interactive) throw new CliError(EXIT.failed, 'forge_not_installed', `${why} Install it: ${cmd.text}`);
+    else {
+        const yes = await p.confirm({ message: `${why} Install it now (${cmd.text})?`, initialValue: true });
+        if (p.isCancel(yes) || !yes)
+            throw new CliError(EXIT.failed, 'forge_not_installed', `Install it with: ${cmd.text}`);
+    }
+    // stdout carries Forge's own JSON (--json, the desktop's fds), so the installer's output goes to stderr.
+    const r = spawnSync(cmd.cmd, cmd.args, {
+        stdio: ['ignore', process.stderr, process.stderr],
+        shell: process.platform === 'win32',
+    });
     const after = r.status === 0 ? findForge() : null;
     if (!after)
         throw new CliError(

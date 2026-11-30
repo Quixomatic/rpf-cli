@@ -23,7 +23,8 @@ import {
     runningWarning,
     sweepLeftovers,
 } from '@quixomatic/rpf-core/update/update-check.ts';
-import { makeUpdate } from '#src/commands/update.ts';
+import { forgeInstallSpec, makeUpdate, updateInstallCommand } from '#src/commands/update.ts';
+import { relaunchedAfterUpdate } from '#src/commands/forge-addon.ts';
 import { relaunchCommand } from '#src/commands/forge.ts';
 
 let failures = 0;
@@ -272,6 +273,65 @@ rmSync(home2, { recursive: true, force: true });
     rmSync(base, { recursive: true, force: true });
     rmSync(src, { recursive: true, force: true });
     rmSync(home4, { recursive: true, force: true });
+}
+
+/* ---------------- 1.0: the Forge add-on comes along ---------------- */
+
+{
+    const saved = { spec: process.env.RPF_UPDATE_SPEC, forge: process.env.RPF_UPDATE_FORGE_SPEC };
+    delete process.env.RPF_UPDATE_SPEC;
+    delete process.env.RPF_UPDATE_FORGE_SPEC;
+    const npm = updateInstallCommand('npm');
+    ok(
+        'update: one npm command installs rpf and the Forge add-on',
+        npm.cmd === 'npm' &&
+            npm.args.join(' ') === 'install -g @quixomatic/rpf@latest @quixomatic/rpf-forge@latest' &&
+            npm.text === 'npm install -g @quixomatic/rpf@latest @quixomatic/rpf-forge@latest',
+        npm
+    );
+    ok(
+        'update: pnpm adds both',
+        updateInstallCommand('pnpm').args.join(' ') === 'add -g @quixomatic/rpf@latest @quixomatic/rpf-forge@latest'
+    );
+    process.env.RPF_UPDATE_SPEC = '/tmp/rpf.tgz';
+    ok(
+        'update: a local rpf tarball alone leaves the add-on out',
+        forgeInstallSpec() === '' && updateInstallCommand('npm').args.length === 3
+    );
+    process.env.RPF_UPDATE_FORGE_SPEC = '/tmp/forge.tgz';
+    ok(
+        'update: RPF_UPDATE_FORGE_SPEC names the add-on target',
+        updateInstallCommand('npm').args.slice(-1)[0] === '/tmp/forge.tgz'
+    );
+    if (saved.spec === undefined) delete process.env.RPF_UPDATE_SPEC;
+    else process.env.RPF_UPDATE_SPEC = saved.spec;
+    if (saved.forge === undefined) delete process.env.RPF_UPDATE_FORGE_SPEC;
+    else process.env.RPF_UPDATE_FORGE_SPEC = saved.forge;
+
+    // The helper (0.3.x or 1.x) writes phase "relaunching" right before it starts `rpf forge` again.
+    const home5 = mkdtempSync(join(tmpdir(), 'rpf-relaunch-'));
+    ok('relaunch: no result, not a relaunch', !relaunchedAfterUpdate(home5));
+    mkdirSync(join(home5, 'update'), { recursive: true });
+    const result = (phase: string, installed: boolean) =>
+        writeFileSync(
+            join(home5, 'update', 'result.json'),
+            JSON.stringify({
+                id: 'j1',
+                phase,
+                ok: installed,
+                helperPid: 1,
+                from: '0.3.8',
+                target: '1.0.0',
+                finishedAt: '',
+            })
+        );
+    result('relaunching', true);
+    ok('relaunch: the helper is starting Forge after a good install', relaunchedAfterUpdate(home5));
+    result('relaunching', false);
+    ok('relaunch: after a failed install (the old version) it is not an add-on case', !relaunchedAfterUpdate(home5));
+    result('done', true);
+    ok('relaunch: a finished job is not a relaunch', !relaunchedAfterUpdate(home5));
+    rmSync(home5, { recursive: true, force: true });
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

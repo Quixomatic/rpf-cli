@@ -80,6 +80,36 @@ export function installSpec(): string {
     return process.env.RPF_UPDATE_SPEC?.trim() || `${PACKAGE_NAME}@latest`;
 }
 
+/** The Forge add-on's npm name (forge-addon.ts has the same; kept here so the two modules don't import each other). */
+const FORGE_ADDON = '@quixomatic/rpf-forge';
+
+/**
+ * What the update installs for the Forge add-on: the registry's latest too, so rpf and the add-on stay on the same
+ * release (the public packages are released in lockstep). RPF_UPDATE_FORGE_SPEC overrides it; when only
+ * RPF_UPDATE_SPEC is set (a local test of rpf alone), the add-on isn't touched.
+ * @returns the install target, or '' for none
+ */
+export function forgeInstallSpec(): string {
+    const own = process.env.RPF_UPDATE_FORGE_SPEC?.trim();
+    if (own) return own;
+    if (process.env.RPF_UPDATE_SPEC?.trim()) return '';
+    return `${FORGE_ADDON}@latest`;
+}
+
+/**
+ * The update's install command: rpf and, in the same command, the Forge add-on. From 1.0 Forge is a separate package,
+ * so updating rpf alone would leave a user's Forge behind (or, coming from 0.3.x, gone).
+ * @param installer the installer rpf came from
+ * @returns the command
+ */
+export function updateInstallCommand(installer: Installer): { cmd: string; args: string[]; text: string } {
+    const c = installCommand(installer, installSpec());
+    const forge = forgeInstallSpec();
+    if (!forge) return c;
+    const args = [...c.args, forge];
+    return { cmd: c.cmd, args, text: [c.cmd, ...args].join(' ') };
+}
+
 /**
  * Records this long-running command (forge, dev, mcp) in the rpf home until it exits, so an update can say what still
  * holds the install's files.
@@ -216,7 +246,7 @@ export function startUpdate(
         from: VERSION,
         target: latest,
         installer,
-        install: installCommand(installer, installSpec()),
+        install: updateInstallCommand(installer),
         root,
         waitPid: o.waitPid,
         relaunch: o.relaunch,
@@ -252,7 +282,7 @@ export function makeUpdate(fetchImpl: typeof fetch = fetch) {
             checkedAt: c?.checkedAt ? new Date(c.checkedAt).toISOString() : '',
             newer: !!c && isNewer(VERSION, c.latest),
             installer,
-            command: installer === 'unknown' ? '' : installCommand(installer, installSpec()).text,
+            command: installer === 'unknown' ? '' : updateInstallCommand(installer).text,
             disabled: disabled(),
         };
     };
@@ -456,7 +486,7 @@ async function update(ctx: Ctx, o: { check?: boolean; yes?: boolean }): Promise<
         // Cache is a convenience only.
     }
     const installer = currentInstaller();
-    const cmd = installCommand(installer, installSpec());
+    const cmd = updateInstallCommand(installer);
     const newer = isNewer(VERSION, latest);
     const running = listRunning(rpforgeHome(), installRoot(process.argv[1] || ''));
     const forge = forgeToHandOff(running);
