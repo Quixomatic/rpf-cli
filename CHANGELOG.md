@@ -1,7 +1,22 @@
 # Changelog
 
-`@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
-level (`rpf doctor`), not the version number.
+`@quixomatic/rpf` is versioned independently of React Portal; compatibility with an instance is the Forge API level
+(`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
+`rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
+
+## 1.0.0 (unreleased)
+
+### Changed
+
+- **Forge is an add-on.** `rpf forge` now runs `@quixomatic/rpf-forge`, installed next to rpf
+  (`npm i -g @quixomatic/rpf-forge`); when it's missing, `rpf forge` offers to install it (or prints the command
+  with `--json` / in CI). `rpf`, `rpf mcp` and `rpf dev` don't need it, and rpf's package is about half the size.
+  The Forge server's own dependencies (the Claude Agent SDK, the terminal's PTY) moved with it.
+- **Split into public repositories**: [rpf-core](https://github.com/Quixomatic/rpf-core),
+  [rpf-dev-host](https://github.com/Quixomatic/rpf-dev-host), [rpf-mcp](https://github.com/Quixomatic/rpf-mcp),
+  [rpf-cli](https://github.com/Quixomatic/rpf-cli) (this package), [rpf-forge](https://github.com/Quixomatic/rpf-forge)
+  and [rpf-desktop](https://github.com/Quixomatic/rpf-desktop). rpf still installs as one package: rpf-core, rpf-mcp
+  and the dev host are bundled into it.
 
 ## 0.3.8 (2026-11-30)
 

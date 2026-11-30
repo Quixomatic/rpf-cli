@@ -1,6 +1,6 @@
 {
     "name": "@quixomatic/rpf",
-    "version": "0.3.8",
+    "version": "1.0.0",
     "description": "React Portal from the terminal: instance profiles, sign-in, new draft portals, local workspaces, live lookups, built-in Claude Code skills, health checks and the Forge MCP server for ServiceNow instances running React Portal.",
     "keywords": [
         "servicenow",
@@ -66,7 +66,8 @@
         "test:discovery": "bun run test/discovery.ts",
         "test:refs": "bun run test/refs.ts",
         "test:compare": "bun run test/compare.ts",
-        "release:cli": "bun run scripts/release-cli.ts"
+        "release:cli": "bun run scripts/release-cli.ts",
+        "sync:check": "node scripts/sync-check.mjs"
     },
     "dependencies": {
         "@clack/prompts": "1.9.0",
