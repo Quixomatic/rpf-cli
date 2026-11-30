@@ -3,6 +3,19 @@
 `@quixomatic/rpf` has its own version, independent of React Portal's. Compatibility with an instance is the Forge API
 level (`rpf doctor`), not the version number.
 
+## Unreleased
+
+### Changed
+
+- **The in-app updater quits, installs and relaunches, like T3's `quitAndInstall`.** Installing from inside the running
+  Forge failed on Windows (EBUSY on a native module Forge had loaded, e.g. the keyring). Now Update asks first, Forge
+  writes an update job, starts a detached helper (plain Node, run from a temp copy) and exits; the helper waits for
+  Forge to be gone, runs the install, sweeps `.rpf-*` leftovers and starts `rpf forge` again on the same port, key and
+  folder (output in `<home>/update/forge.log`). The page shows "Updating to rpf X…", reloads when Forge is back and shows
+  the outcome. A failed install relaunches the old version and shows npm's reason and log path; other rpf processes
+  from the same install are named, never killed. `rpf update` in a terminal offers to hand off to a running Forge
+  (`--yes` skips the question).
+
 ## 0.3.5 (2026-11-29)
 
 ### Added

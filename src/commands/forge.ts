@@ -28,7 +28,7 @@ import { CliError, EXIT } from '../out.ts';
 import { runState, type Ctx } from '../context.ts';
 import { VERSION } from '../version.ts';
 import { makeProfiles } from './forge-profiles.ts';
-import { makeUpdate, markRunningHere } from './update.ts';
+import { makeUpdate, markRunningHere, startUpdate } from './update.ts';
 import { makeCreate } from './forge-create.ts';
 import { bundledSkillsDir } from './skills.ts';
 
@@ -283,26 +283,24 @@ async function forge(ctx: Ctx, dir: string | undefined, o: { port?: string; open
     const open = target ? resolve(target) : findWorkspace(process.cwd()) || undefined;
     const mod = await import(pathToFileURL(a.server).href);
     const core = makeForgeCore();
-    // The update button's restart (forge-app/src/server/updater.ts): this server closes and the installed rpf's
-    // `rpf forge` starts in its place, on the same port with the same run key, so open tabs reconnect.
-    core.update.relaunch = async () => {
+    // The update button (forge-app/src/server/updater.ts), like the reference app's quitAndInstall: a detached
+    // helper gets the job and this process exits, because on Windows npm can't replace the native modules it has
+    // open. The helper installs, then starts `rpf forge` again on the same port with the same run key (kept in the
+    // rpf home), so open tabs reconnect; it runs in the background from then on, its output in the update folder.
+    core.update.quitAndInstall = async () => {
         const entry = process.argv[1] || '';
         if (!entry || !existsSync(entry)) throw new Error(`Couldn't find rpf's entry script (${entry || 'unknown'}).`);
-        const next = relaunchCommand(process.execPath, process.execArgv, process.argv);
-        ctx.out.info('[rpf forge] Restarting into the updated rpf...');
-        await server.close();
-        const child = spawn(next.cmd, next.args, { stdio: 'inherit', env: process.env, windowsHide: true });
-        // This process stays as the new one's parent so the terminal keeps it: Ctrl+C reaches both (one console
-        // group), the new Forge stops itself, and this process exits with it.
-        process.removeListener('SIGINT', stop);
-        process.removeListener('SIGTERM', stop);
-        process.on('SIGINT', () => {});
-        process.on('SIGTERM', () => child.kill());
-        child.on('error', (e) => {
-            ctx.out.info(`[rpf forge] Couldn't restart (${e.message}). Run rpf forge again.`);
-            process.exit(1);
-        });
-        child.on('exit', (code) => process.exit(code ?? 0));
+        const port = parseInt(new URL(server.url).port, 10);
+        const next = relaunchCommand(process.execPath, process.execArgv, process.argv, port);
+        const { job } = startUpdate({ waitPid: process.pid, relaunch: { ...next, cwd: process.cwd(), port } });
+        ctx.out.info(
+            `[rpf forge] Updating to rpf ${job.target}: Forge stops now, installs, and starts again in the background on port ${port}.`
+        );
+        ctx.out.info(`[rpf forge] Progress: ${job.files.log}`);
+        ctx.out.info(`[rpf forge] Forge's output after the restart: ${job.files.forgeLog}`);
+        // A moment first, so the request that asked for the update gets its answer.
+        setTimeout(() => void stop(), QUIT_DELAY_MS);
+        return { id: job.id, target: job.target, log: job.files.log };
     };
     const server = await mod.startForge({
         core,
@@ -322,8 +320,8 @@ async function forge(ctx: Ctx, dir: string | undefined, o: { port?: string; open
     }
     if (o.open !== false) openBrowser(server.enterUrl);
     runState.keepRunning = true;
-    // Recorded while it runs, so `rpf update` can warn that it holds this install's files.
-    markRunningHere('forge');
+    // Recorded while it runs, so `rpf update` can warn that it holds this install's files, or ask it to update itself.
+    markRunningHere('forge', { port: parseInt(new URL(server.url).port, 10), handoff: true });
     // An earlier update's leftover old copy (.rpf-*), if nothing holds it any more.
     core.update.cleanup();
     process.once('SIGINT', stop);
@@ -335,18 +333,39 @@ async function forge(ctx: Ctx, dir: string | undefined, o: { port?: string; open
     }
 }
 
+/** After the update answer is sent, Forge waits this long before it closes and exits. */
+const QUIT_DELAY_MS = 300;
+
 /**
  * The command that starts this same `rpf forge` again after an update: the same runtime and arguments (the entry
- * script path now holds the installed version), without opening another browser tab (the open one reconnects) and
- * without --new-key (a new key would lock that tab out).
+ * script path now holds the installed version), without opening another browser tab (the open one reconnects),
+ * without --new-key (a new key would lock that tab out), and pinned to the port it runs on now.
  * @param execPath the runtime (process.execPath)
  * @param execArgv the runtime's own flags (process.execArgv)
  * @param argv the full argv (process.argv: runtime, entry script, then rpf's arguments)
+ * @param port the port to keep (omitted: whatever the arguments say)
  * @returns the command and its arguments
  */
-export function relaunchCommand(execPath: string, execArgv: string[], argv: string[]): { cmd: string; args: string[] } {
-    const rest = argv.slice(1).filter((x) => x !== '--new-key');
+export function relaunchCommand(
+    execPath: string,
+    execArgv: string[],
+    argv: string[],
+    port?: number
+): { cmd: string; args: string[] } {
+    const rest: string[] = [];
+    const args = argv.slice(1);
+    for (let i = 0; i < args.length; i++) {
+        const a = args[i]!;
+        if (a === '--new-key') continue;
+        if (port && a === '--port') {
+            i++;
+            continue;
+        }
+        if (port && a.startsWith('--port=')) continue;
+        rest.push(a);
+    }
     if (!rest.includes('--no-open')) rest.push('--no-open');
+    if (port) rest.push('--port', String(port));
     return { cmd: execPath, args: [...execArgv, ...rest] };
 }
 

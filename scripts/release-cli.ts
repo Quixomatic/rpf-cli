@@ -74,7 +74,7 @@ const FORGE_FILE =
 // The examples library, as check-pack.ts allows it: index.json and one folder per example, text files only.
 const EXAMPLE_FILE = /^examples\/(index\.json|[a-z0-9-]+\/[A-Za-z0-9@_./-]+\.(md|tsx|ts|js|mjs|json|css))$/;
 const allowed = (f: string) =>
-    ['dist/cli.mjs', 'LICENSE', 'README.md', 'CHANGELOG.md', 'package.json'].includes(f) ||
+    ['dist/cli.mjs', 'dist/update-helper.mjs', 'LICENSE', 'README.md', 'CHANGELOG.md', 'package.json'].includes(f) ||
     /^skills\/[a-z0-9-]+\/(SKILL\.md|references\/[a-z0-9-]+\.md)$/.test(f) ||
     /^assets\/react-portal-lockup(-on-dark)?\.svg$/.test(f) ||
     DEV_HOST_FILE.test(f) ||

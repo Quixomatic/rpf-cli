@@ -1,9 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as p from '@clack/prompts';
 import type { Command } from 'commander';
 import { rpforgeHome } from '@quixomatic/forge-core/profiles/store.ts';
 import { readProfiles } from '@quixomatic/forge-core/profiles/profiles.ts';
 import {
+    alive,
     detectInstaller,
     fetchLatest,
     installCommand,
@@ -19,8 +23,21 @@ import {
     refreshCache,
     silenceReason,
     writeCache,
+    PACKAGE_NAME,
     type Installer,
+    type RunningRpf,
 } from '@quixomatic/forge-core/update/update-check.ts';
+import {
+    activeUpdate,
+    clearResult,
+    createJob,
+    readResult,
+    stageHelper,
+    writeJob,
+    type RelaunchSpec,
+    type UpdateJob,
+    type UpdateResult,
+} from '@quixomatic/forge-core/update/update-job.ts';
 import { stopEsbuild } from '@quixomatic/forge-core/dev/compile.ts';
 import { CliError, EXIT } from '../out.ts';
 import type { Ctx, GlobalOptions } from '../context.ts';
@@ -30,9 +47,16 @@ import { VERSION } from '../version.ts';
  * `rpf update` / `rpf update --check`, and the background update notice every other command shows
  * (.plans/rpf-dev-and-forge.md §11). The registry is only asked once a day (cached in ~/.rpforge/update-check.json);
  * the notice reads the cache, so a command never waits on the network for it.
+ *
+ * Forge updates out of process (forge-core/src/update/update-job.ts and ../update-helper.mjs): a job, a detached
+ * helper that installs once Forge has exited, and a relaunch. `rpf update` in a terminal hands over to the same flow
+ * when a Forge from this install is running, since npm can't replace files that Forge keeps open on Windows.
  */
 
 type Run = (fn: (ctx: Ctx) => Promise<void> | void) => (...a: any[]) => Promise<void>;
+
+/** How long `rpf update` follows an update Forge handed to the helper before it stops waiting. */
+const FOLLOW_MS = 10 * 60 * 1000;
 
 /** The running CLI's entry script, symlinks resolved (npm's global bin is a symlink or a .cmd shim). */
 function entryPath(): string {
@@ -49,12 +73,21 @@ export function currentInstaller(): Installer {
 }
 
 /**
+ * What the installer installs: the registry's latest, or RPF_UPDATE_SPEC (a tarball path or exact version), which
+ * exists to test an update locally without publishing.
+ */
+export function installSpec(): string {
+    return process.env.RPF_UPDATE_SPEC?.trim() || `${PACKAGE_NAME}@latest`;
+}
+
+/**
  * Records this long-running command (forge, dev, mcp) in the rpf home until it exits, so an update can say what still
  * holds the install's files.
  * @param command the command name
+ * @param extra Forge's port and that it can update itself out of process
  */
-export function markRunningHere(command: string): void {
-    markRunning(rpforgeHome(), command, installRoot(process.argv[1] || ''));
+export function markRunningHere(command: string, extra: Pick<RunningRpf, 'port' | 'handoff'> = {}): void {
+    markRunning(rpforgeHome(), command, installRoot(process.argv[1] || ''), extra);
 }
 
 /**
@@ -108,6 +141,94 @@ export async function afterCommand(opts: GlobalOptions, command: string): Promis
 }
 
 /**
+ * The shipped update helper: dist/update-helper.mjs next to the bundle, or src/update-helper.mjs from a source run.
+ * @returns its path (it may not exist in a broken install; stageHelper says so)
+ */
+export function helperScript(): string {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const beside = join(here, 'update-helper.mjs');
+    return existsSync(beside) ? beside : join(here, '..', 'update-helper.mjs');
+}
+
+/** What starting an update needs besides this process's facts (injected in tests). */
+export interface HandoffDeps {
+    home?: string;
+    /** The install folder (default: this process's). */
+    root?: string;
+    helper?: string;
+    /** How rpf was installed (default: detected from this process). */
+    installer?: Installer;
+    /** Starts the helper detached; returns its pid. */
+    start?: (script: string, jobFile: string) => number;
+    isAlive?: (pid: number) => boolean;
+    /** Where the helper copy goes (default: the OS temp folder). */
+    tmp?: string;
+}
+
+/**
+ * Starts the helper detached with this Node, from its staged copy, holding nothing in the install folder.
+ * @param script the staged helper
+ * @param jobFile the job
+ * @returns the helper's pid
+ */
+function startHelper(script: string, jobFile: string): number {
+    // The working folder is the temp root, not the staged copy's folder: Windows can't delete a process's working
+    // folder, and the helper removes its copy when it is done.
+    const child = spawn(process.execPath, [script, jobFile], {
+        cwd: dirname(dirname(script)),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        env: process.env,
+    });
+    if (!child.pid) throw new Error("Couldn't start the update helper.");
+    child.unref();
+    return child.pid;
+}
+
+/**
+ * Starts an out-of-process update to the newest known version: writes the job, stages the helper outside the install
+ * folder and starts it detached. The caller (Forge) exits next; the helper waits for `waitPid` to be gone.
+ * @param o.waitPid the process the helper waits for (Forge's pid)
+ * @param o.relaunch how to start Forge again (null: nothing is relaunched)
+ * @param d overrides for tests
+ * @returns the job and the helper's pid
+ * @throws when no newer version is known, the installer is unknown, an update already runs or the helper is missing
+ */
+export function startUpdate(
+    o: { waitPid: number; relaunch: RelaunchSpec | null },
+    d: HandoffDeps = {}
+): { job: UpdateJob; helperPid: number } {
+    const home = d.home ?? rpforgeHome();
+    const cached = readCache(home);
+    const latest = cached?.latest ?? null;
+    if (!latest || !isNewer(VERSION, latest))
+        throw new Error(`No newer rpf is known (this is ${VERSION}). Check for updates first.`);
+    const installer = d.installer ?? currentInstaller();
+    if (installer === 'unknown')
+        throw new Error("Couldn't tell how rpf was installed, so it can't update itself. Update it in a terminal.");
+    const running = activeUpdate(home, d.isAlive ?? alive);
+    if (running)
+        throw new Error(`An update to rpf ${running.target} is already running (helper pid ${running.helperPid}).`);
+    const root = d.root ?? installRoot(process.argv[1] || '');
+    const job = createJob({
+        home,
+        from: VERSION,
+        target: latest,
+        installer,
+        install: installCommand(installer, installSpec()),
+        root,
+        waitPid: o.waitPid,
+        relaunch: o.relaunch,
+        others: listRunning(home, root, d.isAlive ?? alive).filter((r) => r.pid !== o.waitPid),
+    });
+    const jobFile = writeJob(job);
+    const script = stageHelper(d.helper ?? helperScript(), job.id, d.tmp);
+    const helperPid = (d.start ?? startHelper)(script, jobFile);
+    return { job, helperPid };
+}
+
+/**
  * Settings › About and updates in Forge: the same cache, registry check and install command as `rpf update`.
  * @param fetchImpl fetch (injected for tests)
  * @returns the injected update API (forge-app/src/server/core.ts UpdateApi)
@@ -131,7 +252,7 @@ export function makeUpdate(fetchImpl: typeof fetch = fetch) {
             checkedAt: c?.checkedAt ? new Date(c.checkedAt).toISOString() : '',
             newer: !!c && isNewer(VERSION, c.latest),
             installer,
-            command: installer === 'unknown' ? '' : installCommand(installer).text,
+            command: installer === 'unknown' ? '' : installCommand(installer, installSpec()).text,
             disabled: disabled(),
         };
     };
@@ -156,49 +277,177 @@ export function makeUpdate(fetchImpl: typeof fetch = fetch) {
             return state();
         },
         /**
-         * Before installing from Forge: stops this process's esbuild service (Windows can't replace a running
-         * esbuild.exe) and names the other rpf processes still running from this install.
-         * @returns lines for the install log
+         * Before the hand-off: stops this process's esbuild service (its esbuild.exe lives in the install folder) and
+         * names the other rpf processes still running from this install.
+         * @returns lines for the server log
          */
         prepare: async (): Promise<string[]> => {
             await stopEsbuild();
             const warning = runningWarning(listRunning(home, installRoot(process.argv[1] || '')), process.platform);
             return warning ? [warning] : [];
         },
-        /** After an install, and when Forge starts: removes npm's leftover `.rpf-*` folders (see sweepIfIdle). */
+        /** When Forge starts: removes npm's leftover `.rpf-*` folders (see sweepIfIdle). */
         cleanup: () => sweepIfIdle(),
-        /** Set by `rpf forge` once its server runs (forge.ts): stops it and starts the installed version. */
-        relaunch: undefined as undefined | (() => Promise<void>),
-        /** Runs the detected installer's command (fixed strings, never user input), streaming its output. */
-        run: (onLine: (line: string) => void) =>
-            new Promise<{ code: number }>((done) => {
-                const installer = currentInstaller();
-                if (installer === 'unknown') {
-                    onLine("Couldn't tell how rpf was installed, so Forge can't update it. Update it in a terminal.");
-                    return done({ code: 1 });
-                }
-                const cmd = installCommand(installer);
-                onLine(`$ ${cmd.text}`);
-                // shell: true so Windows finds npm.cmd / pnpm.cmd.
-                const child = spawn(cmd.cmd, cmd.args, { shell: true, windowsHide: true });
-                const pipe = (b: Buffer) =>
-                    String(b)
-                        .split(/\r?\n/)
-                        .filter(Boolean)
-                        .forEach((l) => onLine(l));
-                child.stdout.on('data', pipe);
-                child.stderr.on('data', pipe);
-                child.on('error', (e) => {
-                    onLine(String(e.message || e));
-                    done({ code: 1 });
-                });
-                child.on('close', (code) => done({ code: code ?? 1 }));
-            }),
+        /**
+         * Set by `rpf forge` once its server runs (forge.ts): startUpdate with Forge's own relaunch command, then
+         * Forge closes and exits.
+         */
+        quitAndInstall: undefined as undefined | (() => Promise<{ id: string; target: string; log: string }>),
+        /** The last helper result, shaped for the page (null when none or old). */
+        lastResult: () => {
+            const r = readResult(home);
+            return r ? { ...outcomeOf(r) } : null;
+        },
+        /** Forgets the last result once the page showed it. */
+        clearResult: (id: string) => clearResult(home, id),
     };
 }
 
+/**
+ * A helper result as Forge's page sees it (forge-app's UpdateOutcome).
+ * @param r the result file's content
+ */
+function outcomeOf(r: UpdateResult) {
+    return {
+        id: r.id,
+        phase: r.phase,
+        ok: !!r.ok,
+        from: r.from,
+        target: r.target,
+        error: r.error || '',
+        npmLog: r.npmLog || '',
+        others: r.others || [],
+        tail: r.tail || [],
+        logFile: r.files?.log || '',
+        finishedAt: r.finishedAt || '',
+    };
+}
+
+/**
+ * The running Forge from this install that can update itself (its record has the port and the hand-off flag), if any.
+ * @param running the rpf processes running from this install (listRunning)
+ */
+export function forgeToHandOff(running: RunningRpf[]): RunningRpf | null {
+    return running.find((r) => r.command === 'forge' && r.handoff && r.port) ?? null;
+}
+
+/**
+ * Asks a running Forge to update itself (the same tRPC call as its update button), authenticated with the run key
+ * and CSRF token it keeps in the rpf home (forge-server.json, readable only by this user).
+ * @param home the rpf home
+ * @param port the Forge's port (from its running record)
+ * @param fetchImpl fetch (injected in tests)
+ * @returns the job Forge started
+ * @throws when Forge can't be reached, refuses, or couldn't start the helper
+ */
+export async function askForgeToUpdate(
+    home: string,
+    port: number,
+    fetchImpl: typeof fetch = fetch
+): Promise<{ id: string; target: string; log: string }> {
+    let keys: { run?: string; csrf?: string; port?: number };
+    try {
+        keys = JSON.parse(readFileSync(join(home, 'forge-server.json'), 'utf8'));
+    } catch {
+        throw new Error(`Couldn't read Forge's keys (${join(home, 'forge-server.json')}).`);
+    }
+    if (!keys.run || !keys.csrf || keys.port !== port)
+        throw new Error(
+            `The running Forge (port ${port}) isn't the one recorded in ${join(home, 'forge-server.json')}.`
+        );
+    const res = await fetchImpl(`http://127.0.0.1:${port}/api/trpc/about.runUpdate`, {
+        method: 'POST',
+        headers: {
+            cookie: `forge_run=${keys.run}; forge_csrf=${keys.csrf}`,
+            'x-forge-token': keys.csrf,
+            'content-type': 'application/json',
+        },
+        body: '{}',
+        signal: AbortSignal.timeout(30_000),
+    });
+    const body = (await res.json().catch(() => null)) as any;
+    const data = body?.result?.data;
+    if (!res.ok || !data) throw new Error(body?.error?.message || `Forge answered HTTP ${res.status}.`);
+    if (!data.accepted)
+        throw new Error(data.message || "Forge didn't start the update (nothing newer is known to it).");
+    if (!data.job) throw new Error(data.message || data.state?.message || "Forge couldn't start the update.");
+    return data.job;
+}
+
+/**
+ * Follows an update the helper runs until its result is `done` (or the wait ends), reporting phase changes.
+ * @param home the rpf home
+ * @param id the job id
+ * @param onPhase called once per new phase
+ * @param o.timeoutMs give up after this long; o.sleep and o.now for tests
+ * @returns the final result, or null when the wait ended first
+ */
+export async function followUpdate(
+    home: string,
+    id: string,
+    onPhase: (phase: string) => void,
+    o: { timeoutMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {}
+): Promise<UpdateResult | null> {
+    const now = o.now ?? Date.now;
+    const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    const until = now() + (o.timeoutMs ?? FOLLOW_MS);
+    let last = '';
+    while (now() < until) {
+        const r = readResult(home, 0);
+        if (r && r.id === id) {
+            if (r.phase !== last) onPhase((last = r.phase));
+            if (r.phase === 'done') return r;
+        }
+        await sleep(500);
+    }
+    return null;
+}
+
+/** What each helper phase looks like in the terminal. */
+const PHASE_TEXT: Record<string, string> = {
+    waiting: 'Waiting for Forge to stop...',
+    installing: 'Installing...',
+    relaunching: 'Starting Forge again...',
+};
+
+/**
+ * `rpf update` with a Forge running from this install: Forge stops, the helper installs, Forge starts again, and this
+ * command follows along and reports the outcome.
+ * @param ctx the command context
+ * @param forge the running Forge's record
+ * @param latest the version being installed
+ */
+async function updateThroughForge(ctx: Ctx, forge: RunningRpf, latest: string): Promise<void> {
+    const home = rpforgeHome();
+    const job = await askForgeToUpdate(home, forge.port as number).catch((e) => {
+        throw new CliError(EXIT.failed, 'update_failed', `Forge couldn't start the update: ${(e as Error).message}`);
+    });
+    ctx.out.info(`Forge (pid ${forge.pid}) is stopping to update to rpf ${job.target || latest}. Progress: ${job.log}`);
+    const r = await followUpdate(home, job.id, (phase) => {
+        if (PHASE_TEXT[phase]) ctx.out.info(PHASE_TEXT[phase]);
+    });
+    if (!r)
+        throw new CliError(
+            EXIT.failed,
+            'update_timeout',
+            `The update is still running after 10 minutes; see ${job.log}`
+        );
+    ctx.out.result('update', { current: VERSION, latest, updated: r.ok, error: r.error, forgeRestarted: r.relaunched });
+    if (!r.ok) {
+        const npm = r.npmLog ? ` npm's log: ${r.npmLog}` : '';
+        const back = r.relaunched ? ` Forge is running rpf ${r.from} again on port ${forge.port}.` : '';
+        throw new CliError(EXIT.failed, 'update_failed', `${r.error}${npm}${back}`);
+    }
+    ctx.out.line(`Updated to rpf ${r.target}.`);
+    ctx.out.line(
+        r.relaunched
+            ? `Forge is running again on port ${forge.port} (in the background; its output: ${r.files.forgeLog}).`
+            : `Forge didn't come back on port ${forge.port}; see ${r.files.forgeLog}, or run rpf forge.`
+    );
+}
+
 /** `rpf update [--check]`. */
-async function update(ctx: Ctx, o: { check?: boolean }): Promise<void> {
+async function update(ctx: Ctx, o: { check?: boolean; yes?: boolean }): Promise<void> {
     const latest = await fetchLatest(fetch as any, 8000);
     if (!latest) throw new CliError(EXIT.failed, 'registry', 'Could not reach the npm registry to check for updates');
     try {
@@ -207,15 +456,18 @@ async function update(ctx: Ctx, o: { check?: boolean }): Promise<void> {
         // Cache is a convenience only.
     }
     const installer = currentInstaller();
-    const cmd = installCommand(installer);
+    const cmd = installCommand(installer, installSpec());
     const newer = isNewer(VERSION, latest);
-    ctx.out.result('update', {
-        current: VERSION,
-        latest,
-        updateAvailable: newer,
-        installer,
-        installCommand: cmd.text,
-    });
+    const running = listRunning(rpforgeHome(), installRoot(process.argv[1] || ''));
+    const forge = forgeToHandOff(running);
+    if (!newer || o.check || installer === 'unknown' || !forge)
+        ctx.out.result('update', {
+            current: VERSION,
+            latest,
+            updateAvailable: newer,
+            installer,
+            installCommand: cmd.text,
+        });
     if (!newer) {
         ctx.out.line(`rpf ${VERSION} is the latest version.`);
         return;
@@ -229,7 +481,22 @@ async function update(ctx: Ctx, o: { check?: boolean }): Promise<void> {
         ctx.out.line(`Couldn't tell how rpf was installed. Update with: ${cmd.text}`);
         return;
     }
-    const warning = runningWarning(listRunning(rpforgeHome(), installRoot(process.argv[1] || '')), process.platform);
+    // A Forge from this install keeps its native modules open, so npm can't replace them (EBUSY on Windows): let it
+    // stop, update out of process and start again.
+    if (forge) {
+        const question = `Forge (pid ${forge.pid}, port ${forge.port}) is running from this install. Stop it, update, and start it again?`;
+        let go = !!o.yes;
+        if (!go && ctx.interactive) {
+            const a = await p.confirm({ message: question, initialValue: true });
+            go = !p.isCancel(a) && a === true;
+        }
+        if (go) return updateThroughForge(ctx, forge, latest);
+        if (!ctx.interactive)
+            ctx.out.info(
+                `Forge (pid ${forge.pid}) is running from this install; rpf update --yes lets it stop, update and start again.`
+            );
+    }
+    const warning = runningWarning(running, process.platform);
     if (warning) ctx.out.info(ctx.out.c.yellow(`Warning: ${warning}`));
     ctx.out.info(`Running: ${cmd.text}`);
     // shell: true so Windows finds npm.cmd / pnpm.cmd; the arguments are fixed strings, never user input.
@@ -246,7 +513,9 @@ async function update(ctx: Ctx, o: { check?: boolean }): Promise<void> {
 export function registerUpdate(program: Command, run: Run): void {
     program
         .command('update')
-        .description('Update rpf to the latest version (detects npm / pnpm / bun / yarn); --check only reports')
+        .description(
+            'Update rpf to the latest version (detects npm / pnpm / bun / yarn; a running Forge stops, updates and restarts); --check only reports'
+        )
         .option('--check', 'only check the registry and report')
         .action(run((ctx) => update(ctx, ctx.opts as any)));
 }

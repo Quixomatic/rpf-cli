@@ -81,4 +81,7 @@ writeFileSync(
     `#!/usr/bin/env node\n// rpforge ${pkg.version} (MIT). Built from packages/rpforge, packages/forge-core and packages/forge-mcp.\n` +
         code
 );
+// The update helper (src/update-helper.mjs): a standalone script with only Node built-ins, never bundled, since it
+// runs on its own after Forge exits (copied out of the install folder first).
+cpSync(join(ROOT, 'src', 'update-helper.mjs'), join(ROOT, 'dist', 'update-helper.mjs'));
 console.log(`dist/cli.mjs ${(Buffer.byteLength(code) / 1024).toFixed(0)} KB; external: ${external.join(', ')}`);

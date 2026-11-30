@@ -24,6 +24,8 @@ const INTERNAL_PLANS = existsSync(PLANS_DIR)
     : '(?!)';
 const ALLOWED = new Set([
     'dist/cli.mjs',
+    // The update helper Forge starts before it exits (src/update-helper.mjs, Node built-ins only).
+    'dist/update-helper.mjs',
     'LICENSE',
     'README.md',
     'CHANGELOG.md',
@@ -124,7 +126,7 @@ const FORGE_MARKERS: [RegExp, string][] = [
     const nodeBuiltins = new Set(
         builtinModules.filter((m) => !['ws', 'undici', 'bun'].includes(m) && !m.startsWith('bun:'))
     );
-    for (const entry of ['dist/cli.mjs', 'assets/forge-app/server.mjs']) {
+    for (const entry of ['dist/cli.mjs', 'dist/update-helper.mjs', 'assets/forge-app/server.mjs']) {
         const code = readFileSync(join(ROOT, entry), 'utf8');
         const specs = new Set<string>();
         // Static imports and re-exports at the start of a line (bundles emit them there), and dynamic imports.

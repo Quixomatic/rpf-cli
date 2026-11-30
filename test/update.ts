@@ -188,7 +188,7 @@ rmSync(home2, { recursive: true, force: true });
         !!c && c.latest === '99.1.0' && Date.now() - c.checkedAt < 5000,
         c
     );
-    ok('forge api: no relaunch until rpf forge sets one', api.relaunch === undefined);
+    ok('forge api: no quitAndInstall until rpf forge sets one', api.quitAndInstall === undefined);
     if (before === undefined) delete process.env.RPFORGE_HOME;
     else process.env.RPFORGE_HOME = before;
     rmSync(home3, { recursive: true, force: true });
@@ -208,6 +208,14 @@ rmSync(home2, { recursive: true, force: true });
     );
     const r2 = relaunchCommand('/node', [], ['/node', 'cli.mjs', 'forge', '--no-open']);
     ok('relaunch: --no-open not doubled', r2.args.filter((a) => a === '--no-open').length === 1, r2);
+    const r3 = relaunchCommand('/node', [], ['/node', 'cli.mjs', 'forge', 'proj', '--port', '5', '--new-key'], 54321);
+    ok(
+        'relaunch after an update: pinned to the port Forge runs on, the folder kept',
+        r3.args.join(' ') === 'cli.mjs forge proj --no-open --port 54321',
+        r3
+    );
+    const r4 = relaunchCommand('/node', [], ['/node', 'cli.mjs', 'forge', '--port=7'], 8);
+    ok('relaunch: --port=<n> replaced too', r4.args.join(' ') === 'cli.mjs forge --no-open --port 8', r4);
 }
 
 /* ---------------- Updating while rpf runs: leftovers and running processes ---------------- */
