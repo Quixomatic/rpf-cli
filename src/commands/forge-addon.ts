@@ -36,8 +36,9 @@ export interface ForgeAssets {
 }
 
 /**
- * The installed (or workspace-linked) rpf-forge folder: RPF_FORGE_DIR (the desktop app, tests), else node resolution
- * from rpf itself (a global install puts both packages in the same node_modules).
+ * The installed rpf-forge folder: RPF_FORGE_DIR (the desktop app, tests), else node resolution from rpf itself (a
+ * global install puts both packages in the same node_modules), else the `rpf-forge` folder next to rpf's own (the
+ * TurboForge workspace, where the repos sit side by side and rpf doesn't depend on the add-on).
  * @returns the folder, or '' when the add-on isn't installed
  */
 export function forgeDir(): string {
@@ -45,8 +46,13 @@ export function forgeDir(): string {
     try {
         return dirname(fileURLToPath(import.meta.resolve(`${FORGE_PACKAGE}/package.json`)));
     } catch {
-        return '';
+        // Not resolvable: try the workspace sibling below.
     }
+    // rpf's package root: two levels up from src/commands (source runs) or one up from dist/ (the bundle).
+    const here = dirname(fileURLToPath(import.meta.url));
+    const root = basename(here) === 'commands' ? resolve(here, '..', '..') : resolve(here, '..');
+    const sibling = resolve(root, '..', 'rpf-forge');
+    return existsSync(join(sibling, 'package.json')) ? sibling : '';
 }
 
 /**
