@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.1 (unreleased)
+## 1.0.1 (2026-12-01)
 
 - **`rpf forge` stops completely.** Ctrl+C, a hand-off to the desktop app ("Move it into the app") and the desktop
   app's quit all end every process Forge started (rpf-forge's `close()` now reaps its process tree); the update
