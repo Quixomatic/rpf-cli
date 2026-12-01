@@ -11,7 +11,15 @@ import {
     storedFrom,
     tokenRequest,
 } from '@quixomatic/rpf-core/auth.ts';
-import { authorizeUrl, openBrowser, revoke, waitForCode } from '@quixomatic/rpf-core/login.ts';
+import {
+    assertOAuthClient,
+    authorizeUrl,
+    checkOAuthClient,
+    openBrowser,
+    revoke,
+    waitForCode,
+    type OAuthClientCheck,
+} from '@quixomatic/rpf-core/login.ts';
 import { CredentialStore, memoryTokenStore, SECRET_FIELDS, type Secrets } from '@quixomatic/rpf-core/profiles/store.ts';
 import {
     isAuthKind,
@@ -249,6 +257,9 @@ export function makeProfiles() {
             const why = configProblem(config);
             if (why) throw new Error(why);
             let forge: Record<string, any> | null = null;
+            // A browser profile can't be verified before its sign-in, but its client can: an instance without
+            // React Portal's client is refused here, before anything is saved.
+            if (o.verify !== false && o.kind === 'oauth-code') await assertOAuthClient(config);
             if (o.verify !== false && o.kind !== 'oauth-code') {
                 forge = await new ForgeClient(config).get('/status');
                 if (forge?.enabled) {
@@ -271,6 +282,25 @@ export function makeProfiles() {
                 profiles.default = o.name;
             writeProfiles(profiles);
             return { profile: o.name, forge };
+        },
+
+        /**
+         * Asks an instance whether it has the browser sign-in's client, before anything is saved: Settings checks
+         * React Portal sign-in this way and offers the custom client or a password when the instance has none.
+         * @param o the instance and, for a client of your own, its id and redirect
+         * @returns ok / missing_client / bad_redirect / unknown, with the message to show
+         */
+        async checkOAuthClient(o: {
+            instance: string;
+            clientId?: string;
+            redirectUri?: string;
+        }): Promise<OAuthClientCheck> {
+            const instance = normalizeInstance(o.instance);
+            if (!instance) throw new Error('Instance: a name (dev12345) or URL');
+            const pr: Profile = { instance, kind: 'oauth-code' };
+            if (o.clientId?.trim()) pr.clientId = o.clientId.trim();
+            if (o.redirectUri?.trim()) pr.redirectUri = o.redirectUri.trim();
+            return checkOAuthClient(buildConfig(profileSettings(pr, {}, {}, {}), { tokens: memoryTokenStore() }));
         },
 
         /** Makes a profile the default (`rpf auth use`). */
@@ -361,6 +391,8 @@ export function makeProfiles() {
                 });
                 return { id, url: '' };
             }
+            // Before the port and the browser: an instance without the client fails here, with what to use instead.
+            await assertOAuthClient(c);
             const { verifier, challenge } = pkcePair();
             const state = base64url(randomBytes(24));
             const url = authorizeUrl(c, state, challenge);

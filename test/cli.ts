@@ -32,11 +32,23 @@ function ok(label: string, cond: unknown, detail?: unknown): void {
 let killSwitch = true;
 /** true = an instance from before the version handshake (no forgeApi / reactPortal / globalHelpers in /status). */
 let legacy = false;
+/** false = an instance without React Portal's sign-in client (oauth_auth.do answers 401 unauthorized_client). */
+let hasClient = true;
 const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     fetch(req) {
         const u = new URL(req.url);
+        // The anonymous client check (rpf-core checkOAuthClient), as ServiceNow answers it before any login.
+        if (u.pathname === '/oauth_auth.do')
+            return hasClient && u.searchParams.get('client_id') === 'react-portal-forge-mcp'
+                ? new Response(null, { status: 302, headers: { Location: '/oauth_login.do' } })
+                : new Response(
+                      'unauthorized_client: The client credentials provided are either not valid or not trusted',
+                      {
+                          status: 401,
+                      }
+                  );
         const auth = req.headers.get('authorization') || '';
         const good = auth === 'Basic ' + Buffer.from(`dev:${PASSWORD}`).toString('base64');
         if (!good)
@@ -306,6 +318,7 @@ try {
     r = await cli(['-p', 'nope', 'auth', 'status']);
     ok('unknown profile → exit 2', r.code === 2 && /No profile "nope"/.test(r.err), r);
 
+    await reactPortalSignIn();
     await mtls();
 } finally {
     server.stop(true);
@@ -314,6 +327,55 @@ try {
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);
+
+/**
+ * React Portal sign-in: `auth add <url> --oauth` takes only the instance (name from the host, the built-in client,
+ * no secret), checks the client with the instance, and an instance without it stops with a clear message (exit 4,
+ * nothing saved). The profiles it adds are removed again.
+ */
+async function reactPortalSignIn(): Promise<void> {
+    let r = await cli(['auth', 'add', INSTANCE, '--oauth', '--no-interactive']);
+    const saved = json(readFileSync(join(HOME, 'config.json'), 'utf8')).profiles['127.0.0.1'];
+    ok(
+        'auth add <url> --oauth: named after the host, oauth-code with the built-in client, nothing else to give',
+        r.code === 0 &&
+            saved?.kind === 'oauth-code' &&
+            !saved.clientId &&
+            !saved.redirectUri &&
+            /React Portal sign-in/.test(r.out) &&
+            /next: rpforge auth login 127\.0\.0\.1/.test(r.out),
+        { r, saved }
+    );
+    r = await cli(['auth', 'list', '--json']);
+    ok(
+        'auth list: the React Portal sign-in profile stores no secret',
+        (json(r.out)?.profiles || []).some((x: any) => x.name === '127.0.0.1' && x.secrets.length === 0),
+        r
+    );
+    r = await cli(['auth', 'add', 'rp-own', '--instance', INSTANCE, '--oauth', '--client-id', 'acme', '--no-verify']);
+    ok(
+        'auth add --oauth --client-id: a client of your own overrides the built-in one',
+        r.code === 0 && json(readFileSync(join(HOME, 'config.json'), 'utf8')).profiles['rp-own']?.clientId === 'acme',
+        r
+    );
+    r = await cli(['auth', 'add', 'rp-x', '--instance', INSTANCE, '--oauth', '--kind', 'basic']);
+    ok('auth add --oauth with another --kind → exit 2', r.code === 2 && /--oauth/.test(r.err), r);
+    hasClient = false;
+    try {
+        r = await cli(['auth', 'add', 'rp-old', '--instance', INSTANCE, '--oauth', '--no-interactive']);
+        ok(
+            'auth add --oauth on an instance without the client → exit 4, a clear message, nothing saved',
+            r.code === 4 &&
+                /doesn't have React Portal's sign-in client/.test(r.err) &&
+                /custom OAuth client or basic auth/.test(r.err) &&
+                !json(readFileSync(join(HOME, 'config.json'), 'utf8')).profiles['rp-old'],
+            r
+        );
+    } finally {
+        hasClient = true;
+    }
+    for (const n of ['127.0.0.1', 'rp-own']) await cli(['auth', 'remove', n, '--yes']);
+}
 
 /** A client certificate through the transport: Bun's fetch `tls` from source, undici's Agent on Node (--dist). */
 async function mtls(): Promise<void> {

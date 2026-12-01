@@ -31,9 +31,16 @@ npm i -g @quixomatic/rpf
 
 ## Usage
 
+**React Portal sign-in** is the easiest way in: React Portal installs a public OAuth client (`react-portal-forge-mcp`,
+PKCE, redirect `http://localhost:8765/callback`) on every instance, so `rpf auth add <instance URL> --oauth` needs
+nothing else. The profile is named after the host; `--login` signs in right away (prompts ask instead), and
+`--client-id` / `--redirect-uri` switch to an OAuth client of your own. The instance is checked first: one without
+React Portal's client (not installed, or too old) stops with "This instance doesn't have React Portal's sign-in
+client" (exit 4), and the interactive `rpf auth add` falls back to the other choices (your own OAuth client, a
+password…). The other kinds (`--kind basic`, `oauth-password`, `oauth-client`, …) are unchanged.
+
 ```sh
-rpf auth add dev --instance acme-dev --kind oauth-code
-rpf auth login dev
+rpf auth add https://acme-dev.service-now.com --oauth --login   # React Portal sign-in: just the URL, then the browser
 rpf doctor
 
 rpf init                                  # a new draft portal and its local workspace, step by step

@@ -6,6 +6,14 @@
 
 ## Unreleased
 
+- React Portal sign-in in `rpf auth add`: `--oauth` is browser OAuth through the client React Portal installs, so
+  `rpf auth add https://acme-dev.service-now.com --oauth --login` needs only the URL (a URL in the name's place is the
+  instance; the profile is named after its host). `--client-id` / `--redirect-uri` override the client; `--login` /
+  `--no-login` sign in right after saving (prompts ask). The interactive picker offers "React Portal sign-in (installed
+  with React Portal)" first and a separate "your own OAuth client" choice that asks for the client ID. The instance is
+  checked before saving: without React Portal's client it stops with a clear message (exit 4, nothing saved) or, in a
+  prompt, falls back to the other choices. Forge's profiles API gets `checkOAuthClient()`, refuses such a browser
+  profile on save, and checks before a sign-in opens the port or the browser.
 - **Dev identity.** `pnpm dev` (rpf from source) and the TurboForge workspace's `pnpm rpf-dev` run rpf as the dev
   identity (`RPFORGE_IDENTITY=dev`): the rpf home is `~/.rpforge-dev`, so local testing never touches the official
   install's profiles, credentials, Forge lock and port, or chats. A dev build never updates itself from npm: `rpf update`

@@ -1,10 +1,19 @@
 import { readFileSync } from 'node:fs';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
-import { AUTH_KINDS, buildConfig, configProblem, readEnvFile, type AuthMode } from '@quixomatic/rpf-core/config.ts';
+import {
+    AUTH_KINDS,
+    buildConfig,
+    configProblem,
+    FORGE_OAUTH_CLIENT_ID,
+    FORGE_OAUTH_CLIENT_LABEL,
+    FORGE_OAUTH_REDIRECT_URI,
+    readEnvFile,
+    type AuthMode,
+} from '@quixomatic/rpf-core/config.ts';
 import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
 import { OAuthProvider, describeAuth, loadToken, saveToken, tokenStoreLabel } from '@quixomatic/rpf-core/auth.ts';
-import { loginWithCode, revoke } from '@quixomatic/rpf-core/login.ts';
+import { checkOAuthClient, loginWithCode, revoke } from '@quixomatic/rpf-core/login.ts';
 import {
     CredentialStore,
     memoryTokenStore,
@@ -15,8 +24,10 @@ import {
 import {
     isAuthKind,
     KIND_SECRETS,
+    looksLikeInstance,
     normalizeInstance,
     PROFILE_NAME,
+    profileNameFor,
     profileSettings,
     profileTokenKey,
     readProfiles,
@@ -58,7 +69,7 @@ const KIND_LABEL: Record<AuthMode, string> = {
     basic: 'basic: user + password on every request',
     'oauth-password': 'oauth-password: OAuth password grant through your Application Registry client',
     'oauth-client': 'oauth-client: client credentials (runs as the client’s OAuth Application User)',
-    'oauth-code': 'oauth-code: browser sign-in with PKCE (React Portal’s "Forge MCP" client by default)',
+    'oauth-code': 'oauth-code: browser sign-in with PKCE through an OAuth client of your own (client ID)',
     bearer: 'bearer: an access token you got elsewhere (not refreshed)',
     apikey: 'apikey: an inbound REST API key',
     mtls: 'mtls: a client certificate mapped to a user',
@@ -122,9 +133,42 @@ interface AddOptions {
     default?: boolean;
     verify?: boolean;
     force?: boolean;
+    /** React Portal sign-in: oauth-code with the built-in client. */
+    oauth?: boolean;
+    /** Sign in right after saving (true), never (false), or ask (unset, prompts only). */
+    login?: boolean;
+    /** false: print the sign-in URL instead of opening a browser. */
+    browser?: boolean;
     [k: string]: unknown;
 }
 
+/** The interactive picker's value for React Portal sign-in (oauth-code with the built-in client). */
+const REACT_PORTAL_CHOICE = 'react-portal';
+
+/**
+ * Asks for the instance (prompts only).
+ * @returns the instance URL
+ */
+async function askInstance(): Promise<string> {
+    return normalizeInstance(
+        answered(
+            await p.text({
+                message: 'Instance (name or URL)',
+                placeholder: 'dev12345 or https://dev12345.service-now.com',
+                validate: (v) => (String(v || '').trim() ? undefined : 'Required'),
+            })
+        )
+    );
+}
+
+/**
+ * `rpf auth add`: asks for (or takes from flags) the instance and the sign-in, checks them with the instance, and
+ * saves the profile. React Portal sign-in (`--oauth`, or the picker's first choice) needs only the instance: the
+ * client, PKCE and the loopback redirect are the ones React Portal installs.
+ * @param ctx the command context
+ * @param nameArg the profile name, or an instance URL (the name is then taken from its host)
+ * @param o the flags
+ */
 async function add(ctx: Ctx, nameArg: string | undefined, o: AddOptions): Promise<void> {
     const out = ctx.out;
     const profiles = readProfiles();
@@ -133,7 +177,25 @@ async function add(ctx: Ctx, nameArg: string | undefined, o: AddOptions): Promis
     const fromFile = (n: string) => fileEnv[n] || '';
     if (ctx.interactive) p.intro('rpforge auth add');
 
-    let name = nameArg || '';
+    // `rpf auth add https://acme.service-now.com --oauth`: a URL in the name's place is the instance.
+    const urlArg = nameArg && looksLikeInstance(nameArg) ? nameArg : '';
+    if (urlArg && o.instance) throw usage('Give the instance once: as the argument or as --instance');
+    let instance = normalizeInstance(urlArg || o.instance || ctx.opts.instance || fromFile('RP_INSTANCE'));
+    let name = urlArg ? '' : nameArg || '';
+    if (!instance && !name && ctx.interactive) instance = await askInstance();
+    if (!name && instance) {
+        // Named after the instance; the prompt lets you change it, a script gets it as is.
+        const suggested = profileNameFor(instance);
+        name = ctx.interactive
+            ? answered(
+                  await p.text({
+                      message: 'Profile name',
+                      initialValue: suggested,
+                      validate: (v) => (PROFILE_NAME.test(String(v || '')) ? undefined : 'Letters, digits, . _ -'),
+                  })
+              )
+            : suggested;
+    }
     if (!name && ctx.interactive)
         name = answered(
             await p.text({
@@ -142,28 +204,22 @@ async function add(ctx: Ctx, nameArg: string | undefined, o: AddOptions): Promis
                 validate: (v) => (PROFILE_NAME.test(String(v || '')) ? undefined : 'Letters, digits, . _ -'),
             })
         );
-    if (!name) throw usage('missing: <name>; see rpforge auth add --help');
+    if (!name) throw usage('missing: <name> (or an instance URL); see rpforge auth add --help');
     if (!PROFILE_NAME.test(name)) throw usage(`Profile name "${name}": letters, digits, . _ - (up to 64)`);
     if (profiles.profiles[name] && !o.force) {
         if (!ctx.interactive) throw usage(`Profile "${name}" exists: pass --force to replace it`);
         if (!answered(await p.confirm({ message: `Profile "${name}" exists. Replace it?`, initialValue: false })))
             throw new CliError(EXIT.failed, 'cancelled', 'Not replaced');
     }
-
-    let instance = normalizeInstance(o.instance || ctx.opts.instance || fromFile('RP_INSTANCE'));
-    if (!instance && ctx.interactive)
-        instance = normalizeInstance(
-            answered(
-                await p.text({
-                    message: 'Instance (name or URL)',
-                    placeholder: 'dev12345 or https://dev12345.service-now.com',
-                    validate: (v) => (String(v || '').trim() ? undefined : 'Required'),
-                })
-            )
-        );
+    if (!instance && ctx.interactive) instance = await askInstance();
     if (!instance) throw usage('missing: --instance');
 
     let kind = (o.kind || ctx.opts.kind || fromFile('FORGE_AUTH') || '').toLowerCase();
+    if (o.oauth) {
+        if (kind && kind !== 'oauth-code')
+            throw usage(`--oauth is the browser sign-in (oauth-code); it can't be combined with --kind ${kind}`);
+        kind = 'oauth-code';
+    }
     if (!kind && o.fromEnvFile)
         kind = fromFile('RP_TOKEN')
             ? 'bearer'
@@ -172,31 +228,93 @@ async function add(ctx: Ctx, nameArg: string | undefined, o: AddOptions): Promis
               : fromFile('RP_API_KEY')
                 ? 'apikey'
                 : 'basic';
-    if (!kind && ctx.interactive)
-        kind = answered(
-            await p.select({
-                message: 'How do you sign in?',
-                options: AUTH_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] })),
-                initialValue: 'oauth-code',
-            })
-        ) as string;
-    if (!kind) throw usage(`missing: --kind (${AUTH_KINDS.join(', ')})`);
-    if (!isAuthKind(kind)) throw usage(`--kind ${kind}: one of ${AUTH_KINDS.join(', ')}`);
 
-    const pr: Profile = { instance, kind };
-    const field = (k: keyof Profile, flag: string | undefined, env: string) => {
-        const v = flag || fromFile(env);
-        if (v) (pr as any)[k] = v;
-    };
-    field('user', o.user, 'RP_USER');
-    field('clientId', o.clientId, 'RP_OAUTH_CLIENT_ID');
-    field('scope', o.scope, 'RP_OAUTH_SCOPE');
-    field('redirectUri', o.redirectUri, 'RP_OAUTH_REDIRECT_URI');
-    field('apiKeyHeader', o.apiKeyHeader, 'RP_API_KEY_HEADER');
-    field('cert', o.cert, 'RP_CLIENT_CERT');
-    field('key', o.key, 'RP_CLIENT_KEY');
-    field('ca', o.ca, 'RP_CA_CERT');
-    if (o.workspaceDir) pr.dir = o.workspaceDir;
+    // The sign-in, checked with the instance before any secret is asked for. When the instance refuses the OAuth
+    // client (no React Portal client there), a prompt falls back to the other choices; a script stops.
+    let pr: Profile = { instance, kind: 'basic' };
+    let refused = false;
+    for (;;) {
+        let ownClient = !!(o.clientId || fromFile('RP_OAUTH_CLIENT_ID'));
+        if (!kind && ctx.interactive) {
+            const pick = answered(
+                await p.select({
+                    message: 'How do you sign in?',
+                    options: [
+                        // Offered first, unless this instance just refused it.
+                        ...(refused
+                            ? []
+                            : [
+                                  {
+                                      value: REACT_PORTAL_CHOICE,
+                                      label: FORGE_OAUTH_CLIENT_LABEL,
+                                      hint: 'recommended: just sign in in the browser',
+                                  },
+                              ]),
+                        ...AUTH_KINDS.map((k) => ({ value: k as string, label: KIND_LABEL[k] })),
+                    ],
+                    initialValue: refused ? 'oauth-code' : REACT_PORTAL_CHOICE,
+                })
+            ) as string;
+            kind = pick === REACT_PORTAL_CHOICE ? 'oauth-code' : pick;
+            ownClient = pick === 'oauth-code';
+        }
+        if (!kind) throw usage(`missing: --kind (${AUTH_KINDS.join(', ')}) or --oauth`);
+        if (!isAuthKind(kind)) throw usage(`--kind ${kind}: one of ${AUTH_KINDS.join(', ')}`);
+
+        pr = { instance, kind };
+        const field = (k: keyof Profile, flag: string | undefined, env: string) => {
+            const v = flag || fromFile(env);
+            if (v) (pr as any)[k] = v;
+        };
+        field('user', o.user, 'RP_USER');
+        field('clientId', o.clientId, 'RP_OAUTH_CLIENT_ID');
+        field('scope', o.scope, 'RP_OAUTH_SCOPE');
+        field('redirectUri', o.redirectUri, 'RP_OAUTH_REDIRECT_URI');
+        field('apiKeyHeader', o.apiKeyHeader, 'RP_API_KEY_HEADER');
+        field('cert', o.cert, 'RP_CLIENT_CERT');
+        field('key', o.key, 'RP_CLIENT_KEY');
+        field('ca', o.ca, 'RP_CA_CERT');
+        if (o.workspaceDir) pr.dir = o.workspaceDir;
+        // A client the instance refused is never kept for the next try.
+        if (refused && kind === 'oauth-code' && pr.clientId === FORGE_OAUTH_CLIENT_ID) delete pr.clientId;
+        if (kind === 'oauth-code' && ownClient && ctx.interactive) {
+            if (!pr.clientId)
+                pr.clientId = answered(
+                    await p.text({
+                        message: 'OAuth client ID (Application Registry, PKCE)',
+                        validate: (v) => (String(v || '').trim() ? undefined : 'Required'),
+                    })
+                ).trim();
+            if (!pr.redirectUri) {
+                const r = answered(
+                    await p.text({
+                        message: "Redirect URL (the client's, a loopback http URL)",
+                        initialValue: FORGE_OAUTH_REDIRECT_URI,
+                    })
+                ).trim();
+                if (r && r !== FORGE_OAUTH_REDIRECT_URI) pr.redirectUri = r;
+            }
+        }
+
+        if (kind === 'oauth-code' && o.verify !== false) {
+            const s = ctx.interactive ? p.spinner() : null;
+            s?.start(`Checking the sign-in client on ${instance}`);
+            const check = await checkOAuthClient(
+                buildConfig(profileSettings(pr, {}, {}, {}), { tokens: memoryTokenStore() })
+            );
+            s?.stop(check.state === 'ok' ? 'The instance knows the sign-in client' : 'Checked the sign-in client');
+            if (check.state === 'missing_client' || check.state === 'bad_redirect') {
+                const code = check.state === 'missing_client' ? 'oauth_client_missing' : 'oauth_bad_redirect';
+                if (!ctx.interactive) throw new CliError(EXIT.incompatible, code, check.message);
+                p.log.error(check.message);
+                refused = true;
+                kind = '';
+                continue;
+            }
+        }
+        break;
+    }
+
     const needsUser = kind === 'basic' || kind === 'oauth-password';
     if (needsUser && !pr.user && ctx.interactive)
         pr.user = answered(
@@ -273,10 +391,17 @@ async function add(ctx: Ctx, nameArg: string | undefined, o: AddOptions): Promis
     writeProfiles(profiles);
 
     const summary = publicProfile(name, pr, profiles.default === name, Object.keys(secrets));
+    // A browser profile signs in right away when asked (--login, or yes at the prompt), as Forge's form does.
+    const signInNow =
+        pr.kind === 'oauth-code' &&
+        (o.login === true ||
+            (ctx.interactive &&
+                o.login !== false &&
+                answered(await p.confirm({ message: 'Sign in in the browser now?', initialValue: true }))));
     if (ctx.interactive)
         p.outro(
             `Saved profile ${name} (${describeAuth(config)})${profiles.default === name ? ', the default' : ''}.` +
-                (kind === 'oauth-code' ? ` Sign in with: rpforge auth login ${name}` : '')
+                (pr.kind === 'oauth-code' && !signInNow ? ` Sign in with: rpforge auth login ${name}` : '')
         );
     else {
         ctx.out.line(
@@ -284,7 +409,13 @@ async function add(ctx: Ctx, nameArg: string | undefined, o: AddOptions): Promis
         );
         if (verified)
             ctx.out.line(verified.enabled ? `Forge runs as ${verified.user}` : 'Forge is disabled on this instance');
-        if (kind === 'oauth-code') ctx.out.line(`next: rpforge auth login ${name}`);
+        if (pr.kind === 'oauth-code' && !signInNow) ctx.out.line(`next: rpforge auth login ${name}`);
+    }
+    if (signInNow) {
+        const s = await signIn(ctx, name, { browser: o.browser });
+        verified = s.forge;
+        summary.verifiedAt = s.verifiedAt;
+        summary.verifiedAs = s.verifiedAs;
     }
     out.result('auth add', { profile: summary, forge: verified });
 }
@@ -379,7 +510,19 @@ async function remove(ctx: Ctx, name: string): Promise<void> {
 
 /* ---------------- login / logout / status ---------------- */
 
-async function login(ctx: Ctx, name: string | undefined, o: { browser?: boolean; paste?: boolean }): Promise<void> {
+/**
+ * Signs a profile in and asks Forge who it runs as, stamping the profile verified; prints progress and the outcome
+ * lines (the caller prints the JSON result).
+ * @param ctx the command context
+ * @param name the profile ('' / undefined: the resolved default)
+ * @param o browser: false prints the URL instead of opening it; paste: no loopback server
+ * @returns the resolution, the instance's /status and the verification stamp
+ */
+async function signIn(
+    ctx: Ctx,
+    name: string | undefined,
+    o: { browser?: boolean; paste?: boolean }
+): Promise<{ r: ReturnType<typeof resolveFor>; forge: any; verifiedAt?: string; verifiedAs?: string }> {
     const r = resolveFor(ctx, name);
     const c = r.config;
     const oauth = c.auth.startsWith('oauth-');
@@ -397,12 +540,14 @@ async function login(ctx: Ctx, name: string | undefined, o: { browser?: boolean;
         await new OAuthProvider(c.auth, c).valid();
     } else ctx.out.info(`${c.auth} has no sign-in step; checking the connection.`);
     const s: any = await new ForgeClient(c).get('/status');
+    let stamp: { verifiedAt?: string; verifiedAs?: string } = {};
     if (r.profile && s.enabled) {
         const profiles = readProfiles();
         const pr = profiles.profiles[r.profile];
         if (pr) {
             pr.verifiedAt = new Date().toISOString();
             pr.verifiedAs = s.user;
+            stamp = { verifiedAt: pr.verifiedAt, verifiedAs: pr.verifiedAs };
             writeProfiles(profiles);
         }
     }
@@ -410,7 +555,18 @@ async function login(ctx: Ctx, name: string | undefined, o: { browser?: boolean;
     ctx.out.line(
         s.enabled ? `Forge runs as ${s.user}` : `Signed in, but Forge is disabled on this instance (${s.property})`
     );
-    ctx.out.result('auth login', { profile: r.profile, instance: c.instance, kind: c.auth, forge: s });
+    return { r, forge: s, ...stamp };
+}
+
+/**
+ * `rpf auth login`: signs a profile in (see signIn) and prints the result.
+ * @param ctx the command context
+ * @param name the profile, or the resolved default
+ * @param o browser / paste, as signIn takes them
+ */
+async function login(ctx: Ctx, name: string | undefined, o: { browser?: boolean; paste?: boolean }): Promise<void> {
+    const { r, forge } = await signIn(ctx, name, o);
+    ctx.out.result('auth login', { profile: r.profile, instance: r.config.instance, kind: r.config.auth, forge });
 }
 
 async function logout(ctx: Ctx, name: string | undefined): Promise<void> {
@@ -477,9 +633,15 @@ export function registerAuth(
 
     const addCmd = auth
         .command('add [name]')
-        .description('Add (or with --force replace) a profile: instance + sign-in; verifies with the instance')
+        .description(
+            'Add (or with --force replace) a profile: instance + sign-in; verifies with the instance. The name may be an instance URL (the profile is then named after its host)'
+        )
         .option('--instance <url>', 'instance name or URL (dev12345 or https://…)')
         .option('--kind <kind>', `sign-in kind: ${AUTH_KINDS.join(', ')}`)
+        .option(
+            '--oauth',
+            'React Portal sign-in: browser OAuth (oauth-code) with the client React Portal installs; --client-id and --redirect-uri override it'
+        )
         .option('--user <name>', 'user (basic, oauth-password)')
         .option(
             '--client-id <id>',
@@ -494,7 +656,10 @@ export function registerAuth(
         .option('--workspace-dir <dir>', 'where `init` puts new workspaces for this profile (later phases)')
         .option('--from-env-file <file>', 'read RP_* settings (and secrets) from a .env file, e.g. forge-mcp’s')
         .option('--default', 'make it the default profile')
-        .option('--no-verify', 'save without checking the instance')
+        .option('--no-verify', 'save without checking the instance (or, for oauth-code, its sign-in client)')
+        .option('--login', 'oauth-code: sign in in the browser right after saving (prompts ask)')
+        .option('--no-login', 'oauth-code: save only; sign in later with auth login')
+        .option('--no-browser', 'with --login: print the sign-in URL instead of opening a browser')
         .option('--force', 'replace an existing profile of that name');
     for (const f of SECRET_FIELDS) {
         addCmd.option(`--${kebab(f)}-stdin`, `read the ${SECRET_LABEL[f].toLowerCase()} from stdin`);

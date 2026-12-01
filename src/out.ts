@@ -43,6 +43,9 @@ export function exitCodeOf(e: unknown): number {
         if (c === 'profile_unknown' || c === 'profile_ambiguous' || c === 'no_profile') return EXIT.usage;
         if (
             c === 'forge_mcp_disabled' ||
+            // The instance lacks (or misconfigures) the sign-in client, e.g. React Portal's built-in one.
+            c === 'oauth_client_missing' ||
+            c === 'oauth_bad_redirect' ||
             c === 'forge_api_missing' ||
             c === 'forge_route_missing' ||
             c === 'incompatible'
