@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## Unreleased
+## 1.0.1 (unreleased)
 
 - **`rpf forge` stops completely.** Ctrl+C, a hand-off to the desktop app ("Move it into the app") and the desktop
   app's quit all end every process Forge started (rpf-forge's `close()` now reaps its process tree); the update
@@ -28,7 +28,7 @@
   refuses, the update notice is off, and Forge's update button says why. A source run refuses `RPFORGE_HOME` set to the
   official home.
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-11-30)
 
 ### Changed
 
