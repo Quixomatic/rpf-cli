@@ -6,6 +6,14 @@
 
 ## Unreleased
 
+- **`rpf forge` stops completely.** Ctrl+C, a hand-off to the desktop app ("Move it into the app") and the desktop
+  app's quit all end every process Forge started (rpf-forge's `close()` now reaps its process tree); the update
+  helper is spared so the update still relaunches Forge. A stop can't hang any more: after 25 s the process releases
+  the lock and exits anyway.
+- **The desktop server survives its app only long enough to stop.** Under the desktop app (`--bootstrap-fd`) the
+  server ignores EPIPE on stdout/stderr (a log line after the app died used to end it mid-stop, leaving its children
+  and the lock), and watches the app's pid every 2 s (`watchLauncher`, after the reference app's launcher watch) in
+  addition to the bootstrap pipe closing.
 - React Portal sign-in in `rpf auth add`: `--oauth` is browser OAuth through the client React Portal installs, so
   `rpf auth add https://acme-dev.service-now.com --oauth --login` needs only the URL (a URL in the name's place is the
   instance; the profile is named after its host). `--client-id` / `--redirect-uri` override the client; `--login` /

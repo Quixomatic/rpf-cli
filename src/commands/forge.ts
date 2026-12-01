@@ -34,6 +34,7 @@ import { makeCreate } from './forge-create.ts';
 import { relaunchedAfterUpdate, requireForge } from './forge-addon.ts';
 import { bundledSkillsDir } from './skills.ts';
 import type { ForgeLock } from '@quixomatic/rpf-core/forge-lock.ts';
+import { alive } from '@quixomatic/rpf-core/update/update-check.ts';
 import {
     askHandoff,
     describeHolder,
@@ -304,6 +305,15 @@ async function forge(ctx: Ctx, dir: string | undefined, o: ForgeOpts) {
           })
         : null;
     const control = boot ? openControl(boot.controlFd) : null;
+    if (boot) {
+        // The app reads stdout and stderr: once it is gone a log line would fail with EPIPE, and an unhandled stream
+        // error would end this process in the middle of its stop (children left running, the lock left behind).
+        process.stdout.on('error', () => {});
+        process.stderr.on('error', () => {});
+        // The bootstrap pipe closing is how the app says stop, and also what a crashed app leaves. As the reference
+        // app's launcher watch, check the app itself too, in case the pipe's other end lives on in another process.
+        watchLauncher(process.ppid, () => void stop());
+    }
     const kind = boot ? 'desktop' : 'browser';
     // The add-on (@quixomatic/rpf-forge): offered for install when missing (the desktop app sets RPF_FORGE_DIR).
     // After an update the helper starts Forge again with no terminal: install the add-on without asking (0.3.x → 1.x).
@@ -357,7 +367,13 @@ async function forge(ctx: Ctx, dir: string | undefined, o: ForgeOpts) {
                 throw new Error(`Couldn't find rpf's entry script (${entry || 'unknown'}).`);
             const port = parseInt(new URL(server.url).port, 10);
             const next = relaunchCommand(process.execPath, process.execArgv, process.argv, port);
-            const { job } = startUpdate({ waitPid: process.pid, relaunch: { ...next, cwd: process.cwd(), port } });
+            const { job, helperPid } = startUpdate({
+                waitPid: process.pid,
+                relaunch: { ...next, cwd: process.cwd(), port },
+            });
+            // Forge's close ends every process it started; the helper is the one meant to outlive it (an add-on
+            // older than this rpf has no spare(), and reaps nothing either).
+            server.spare?.(helperPid);
             ctx.out.info(
                 `[rpf forge] Updating to rpf ${job.target}: Forge stops now, installs, and starts again in the background on port ${port}.`
             );
@@ -400,6 +416,12 @@ async function forge(ctx: Ctx, dir: string | undefined, o: ForgeOpts) {
     /** Ctrl+C / SIGTERM / the app closing the bootstrap pipe / a hand-off quit: closes the server, then exits. */
     stop = async () => {
         stop = async () => {};
+        // Every close step has its own deadline, but nothing may keep this process (and the lock) alive past this one:
+        // after a crashed app nobody else would end it. Exiting still takes the children libuv started with it.
+        setTimeout(() => {
+            lock.release();
+            process.exit(1);
+        }, STOP_DEADLINE_MS).unref();
         await server.close();
         lock.release();
         await control?.close();
@@ -492,6 +514,38 @@ async function handOff(
 
 /** After the update answer is sent, Forge waits this long before it closes and exits. */
 const QUIT_DELAY_MS = 300;
+
+/** The longest a stop may take before the process exits anyway (the close steps' deadlines add up to about 20 s). */
+const STOP_DEADLINE_MS = 25_000;
+
+/** How often a desktop server checks that the app that started it still runs. */
+const LAUNCHER_POLL_MS = 2000;
+
+/**
+ * Calls `onGone` once when the launcher (the desktop app) is no longer running, after the reference app's launcher
+ * watch. The reference app compares the parent pid, which Windows keeps after the parent exits; this asks whether that
+ * pid still runs instead, which works everywhere (a pid reused within the poll interval only delays it to the
+ * bootstrap pipe's close).
+ * @param launcher the launcher's pid (process.ppid at start)
+ * @param onGone called once
+ * @param isAlive the liveness check (tests)
+ * @returns a function that stops watching
+ */
+export function watchLauncher(
+    launcher: number,
+    onGone: () => void,
+    isAlive: (pid: number) => boolean = alive
+): () => void {
+    if (!launcher || launcher <= 1) return () => {};
+    const timer = setInterval(() => {
+        if (isAlive(launcher)) return;
+        clearInterval(timer);
+        onGone();
+    }, LAUNCHER_POLL_MS);
+    // The server keeps the process alive while it runs; the watch never should on its own.
+    timer.unref();
+    return () => clearInterval(timer);
+}
 
 /**
  * The command that starts this same `rpf forge` again after an update: the same runtime and arguments (the entry

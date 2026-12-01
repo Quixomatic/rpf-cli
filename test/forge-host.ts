@@ -2,8 +2,8 @@
  * `rpf forge`'s one-Forge lock and hand-off with real processes (source mode, a temp RPFORGE_HOME, no browser, no
  * network beyond 127.0.0.1): the first `rpf forge` takes the lock; a second one hands off (opens its folder in the
  * first, prints JSON, exits 0, starts no server); a stale lock from a dead pid is taken over; the desktop's
- * "move it into the app" (a quit hand-off) stops a browser-mode Forge and releases the lock; plus the client helpers'
- * error paths.
+ * "move it into the app" (a quit hand-off) stops a browser-mode Forge and releases the lock; the desktop server's
+ * launcher watch; plus the client helpers' error paths.
  *
  *   bun run test/forge-host.ts
  */
@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { forgeDir } from '#src/commands/forge-addon.ts';
+import { watchLauncher } from '#src/commands/forge.ts';
 import { askHandoff, describeHolder, enterLink, readForgeKeys, takeForgeLock } from '#src/commands/forge-host.ts';
 import { forgeLockFile, readForgeLock } from '@quixomatic/rpf-core/forge-lock.ts';
 
@@ -113,6 +114,30 @@ writeFileSync(
 const reused = await takeForgeLock(HOME, 'browser', 'test');
 ok('reused pid: a holder that does not answer is cleared', reused.acquired);
 if (reused.acquired) reused.release();
+
+// The desktop server's launcher watch: stops once the app's pid is gone, never while it runs, never for no launcher.
+{
+    let appAlive = true;
+    let gone = 0;
+    watchLauncher(
+        4242,
+        () => gone++,
+        () => appAlive
+    );
+    await new Promise((r) => setTimeout(r, 2300));
+    ok('launcher watch: quiet while the app runs', gone === 0);
+    appAlive = false;
+    ok('launcher watch: stops once the app is gone', await until(() => gone === 1, 5000));
+    await new Promise((r) => setTimeout(r, 2300));
+    ok('launcher watch: only once', gone === 1);
+    let none = 0;
+    watchLauncher(
+        0,
+        () => none++,
+        () => false
+    );
+    ok('launcher watch: no launcher, no watch', none === 0);
+}
 
 for (const c of started) if (c.exitCode === null) c.kill();
 rmSync(TMP, { recursive: true, force: true, maxRetries: 5 });
