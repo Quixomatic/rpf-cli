@@ -89,4 +89,4 @@ jobs:
       - run: npm install -g npm@latest
       - name: Publish
         shell: bash
-        run: npm publish out/*.tgz --provenance --access public
+        run: npm publish ./out/*.tgz --provenance --access public
