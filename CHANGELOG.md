@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.2 (unreleased)
+## 1.0.2 (2026-12-02)
 
 - `rpf status` shows how far the workspace is behind / ahead of the instance and of its git upstream (fetched), with
   git first in the next steps; `rpf status --quick` is the one-read check (behind, ahead, collisions, git).
