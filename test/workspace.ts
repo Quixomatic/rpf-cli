@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { cliText } from '#src/render.ts';
+import { cliText, syncText } from '#src/render.ts';
 import { prettierConfigFor } from '#src/commands/workspace.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,6 +101,16 @@ ok(
     'cliText: bare tool names',
     cliText('workspace_diff, then workspace_resolve') === 'rpforge diff, then rpforge resolve'
 );
+{
+    // The behind / ahead line (no color with NO_COLOR-less plain functions: c is identity here).
+    const plain = { c: new Proxy({}, { get: () => (s: string) => s }) } as any;
+    ok('syncText: up to date', syncText(plain, 0, 0) === 'up to date with the instance');
+    ok(
+        'syncText: behind and ahead',
+        syncText(plain, 3, 1) === 'behind the instance by 3 (rpforge pull) · ahead by 1 (rpforge push)',
+        syncText(plain, 3, 1)
+    );
+}
 const styleDir = mkdtempSync(join(tmpdir(), 'rpforge-style-'));
 mkdirSync(join(styleDir, 'a', 'ws'), { recursive: true });
 ok('prettierConfigFor: none found → built-in style', prettierConfigFor(join(styleDir, 'a', 'ws')) === '');
@@ -148,6 +158,11 @@ try {
         r = await cli([c, '--help']);
         ok(`${c} --help`, r.code === 0 && r.out.includes(`rpforge ${c}`), r);
     }
+    // The re-pull (.plans/forge-repull.md): the dry run and the quick behind check.
+    r = await cli(['pull', '--help']);
+    ok('pull --help names --check and the re-pull', /--check/.test(r.out) && /re-pull/.test(r.out), r.out);
+    r = await cli(['status', '--help']);
+    ok('status --help names --quick', /--quick/.test(r.out), r.out);
 
     r = await cli(['status', '--json']);
     ok(

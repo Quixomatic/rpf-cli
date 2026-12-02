@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { Option, type Command } from 'commander';
 import { CredentialStore, rpforgeHome } from '@quixomatic/rpf-core/profiles/store.ts';
 import { findWorkspace } from '@quixomatic/rpf-core/profiles/profiles.ts';
-import { readManifest } from '@quixomatic/rpf-core/workspace/manifest.ts';
+import { instanceKey, isComponentManifest, readManifest } from '@quixomatic/rpf-core/workspace/manifest.ts';
 import { readGuide } from '@quixomatic/rpf-core/guides.ts';
 import { orient, renderOrientation } from '@quixomatic/rpf-core/orient.ts';
 import { planContext } from '@quixomatic/rpf-core/plans-check.ts';
@@ -25,6 +25,9 @@ import { check as engineCheck } from '@quixomatic/rpf-core/workspace/check.ts';
 import { push as enginePush } from '@quixomatic/rpf-core/workspace/push.ts';
 import { resolveEntries, type ResolveAction } from '@quixomatic/rpf-core/workspace/resolve.ts';
 import { diff as engineDiff } from '@quixomatic/rpf-core/workspace/diff.ts';
+import { behind as engineBehind } from '@quixomatic/rpf-core/workspace/behind.ts';
+import { pull as enginePull } from '@quixomatic/rpf-core/workspace/pull.ts';
+import { gitSync } from '@quixomatic/rpf-core/workspace/git-sync.ts';
 import { CliError, EXIT } from '#src/out.ts';
 import { runState, type Ctx } from '#src/context.ts';
 import { VERSION } from '#src/version.ts';
@@ -146,6 +149,19 @@ export function makeForgeCore() {
                 configureEngine(dirname(dir), dir);
                 return resolveEntries(client, { workspace: dir, keys, action: action as ResolveAction });
             },
+            behind: async (dir: string) => {
+                const client = workspaceClient(dir);
+                configureEngine(dirname(dir), dir);
+                return engineBehind(client, { workspace: dir }) as Promise<Record<string, any>>;
+            },
+            git: async (dir: string) => gitSync(dir, { fetch: true }) as unknown as Record<string, any>,
+            pull: async (dir: string, args: { check?: boolean; git?: boolean }) => {
+                configureEngine(dirname(dir), dir);
+                // A git pull never calls the instance, so it works without a profile.
+                if (args.git) return enginePull(null as unknown as ForgeClient, { out: dir, git: true });
+                const client = workspaceClient(dir);
+                return enginePull(client, { ...pullTarget(dir), check: !!args.check });
+            },
         },
         profileFor: (dir: string) => {
             try {
@@ -259,6 +275,21 @@ function forgeOrientation(dir: string): Promise<string> {
  * A Forge API client for a workspace, with the profile its instance resolves to.
  * @throws with `code: 'no_profile'` when no profile matches
  */
+/**
+ * The re-pull's arguments for an existing workspace: its folder, and for a portal workspace the portal it tracks on
+ * the profile's instance (a component workspace is re-pulled from its manifest alone).
+ * @param dir the workspace folder
+ */
+function pullTarget(dir: string): { out: string; portal?: string } {
+    const m = readManifest(dir);
+    if (!m) throw new Error(`${dir} is not a workspace (no forge.workspace.json)`);
+    if (isComponentManifest(m)) return { out: dir };
+    const r = resolveConfig({ dir, profiles: readProfiles() }, { clientVersion: `rpforge/${VERSION}` });
+    const inst = m.instances[instanceKey(r.config.instance)] || Object.values(m.instances)[0];
+    if (!inst) throw new Error(`${dir} tracks no instance: pull it first`);
+    return { out: dir, portal: inst.portal.id };
+}
+
 function workspaceClient(dir: string): ForgeClient {
     const r = resolveConfig({ dir, profiles: readProfiles() }, { clientVersion: `rpforge/${VERSION}` });
     const problem = configProblem(r.config);

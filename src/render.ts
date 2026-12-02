@@ -63,6 +63,8 @@ export function renderStatus(out: Out, r: any): void {
         `${c.bold(portal)} on ${r.on}  ${c.dim(`(${r.app}, update set "${r.updateSet}", synced ${r.syncedAt || '?'})`)}`
     );
     const n = r.counts || {};
+    if (typeof r.behind === 'number') out.line(syncText(out, r.behind, r.ahead));
+    if (r.git) gitLine(out, r.git);
     out.line(
         r.clean
             ? c.green('clean') + c.dim(`  ${n.clean || 0} unchanged`)
@@ -84,13 +86,115 @@ export function renderStatus(out: Out, r: any): void {
     section(out, 'Untracked files', r.untracked, c.yellow);
     section(out, 'Hints', r.hints, c.yellow);
     section(out, 'Notes', r.notes, c.dim);
-    if (!r.clean) {
+    const gitBehind = !!(r.git && r.git.behind && !r.git.branchAhead);
+    if (!r.clean || gitBehind) {
         const next: string[] = [];
+        // Git first: teammates' commits may already hold the instance changes (and their base).
+        if (gitBehind) next.push('rpforge pull --git');
         if (n.conflicts) next.push('rpforge diff <key>', 'rpforge resolve <take-instance|take-local|merge> <key>');
         if (n.instance) next.push('rpforge pull');
         if (n.local && !n.conflicts) next.push('rpforge check', 'rpforge push');
         if (next.length) out.line(c.dim('next: ' + next.join('  ·  ')));
     }
+}
+
+/**
+ * "behind the instance by N · ahead by M", the way git reports a branch against its upstream.
+ * @param out the output
+ * @param behindBy records the instance changed since the base
+ * @param aheadBy records changed locally since the base
+ */
+export function syncText(out: Out, behindBy: number, aheadBy: number): string {
+    const c = out.c;
+    if (!behindBy && !aheadBy) return c.green('up to date with the instance');
+    const parts: string[] = [];
+    if (behindBy) parts.push(c.cyan(`behind the instance by ${behindBy}`) + c.dim(' (rpforge pull)'));
+    if (aheadBy) parts.push(c.green(`ahead by ${aheadBy}`) + c.dim(' (rpforge push)'));
+    return parts.join(' · ');
+}
+
+/**
+ * The git upstream in one line ("git main ↔ origin/main: behind 2 · ahead 1"); nothing when there is no remote.
+ * @param out the output
+ * @param g the engine's git state (git-sync.ts)
+ */
+export function gitLine(out: Out, g: any): void {
+    const c = out.c;
+    if (!g || !g.upstream) return;
+    const parts: string[] = [];
+    if (g.behind) parts.push(c.cyan(`behind ${g.behind}`));
+    if (g.ahead) parts.push(c.green(`ahead ${g.ahead}`));
+    const state = parts.length ? parts.join(' · ') : c.green('up to date');
+    const fetch = g.fetchError ? c.yellow(`  (fetch failed: ${g.fetchError})`) : '';
+    out.line(`git ${g.branch} ↔ ${g.upstream}: ${state}${fetch}`);
+    if (g.branchBehind && g.branchAhead) out.line(c.yellow('  ' + g.next));
+}
+
+/** A push's stale-base warnings: git behind its upstream, the instance changed since the base. */
+export function renderStale(out: Out, r: any): void {
+    const c = out.c;
+    if (r.gitFirst) out.line(c.yellow('! ' + cliText(r.gitFirst)));
+    if (r.pullFirst) out.line(c.yellow('! ' + cliText(r.pullFirst)));
+}
+
+/** `rpforge pull --git`: the fast-forward, or why git refused it. */
+export function renderGitPull(out: Out, r: any): void {
+    const c = out.c;
+    if (r.refused) {
+        out.line(c.red('not pulled: ' + r.reason));
+        return;
+    }
+    if (!r.changed || !r.from) {
+        out.line(c.green(`git: up to date with ${r.git && r.git.upstream ? r.git.upstream : 'the upstream'}`));
+        return;
+    }
+    out.line(
+        `${c.bold('Fast-forwarded')} ${r.git.branch} to ${r.git.upstream}: ${r.changed.length} file(s) in this workspace`
+    );
+    for (const f of r.changed.slice(0, 30)) out.line('  ' + f);
+    if (r.baseReset)
+        out.line(c.dim('forge.workspace.json came with it: the instance base is rebuilt from it at the next status'));
+    out.line(c.dim('next: rpforge status --quick  ·  rpforge pull (the instance)  ·  rpforge push'));
+}
+
+/** `rpf status --quick`: the metadata check (behind / ahead, incoming changes, collisions). */
+export function renderBehind(out: Out, r: any): void {
+    const c = out.c;
+    const name = r.portal && r.portal.slug ? r.portal.slug : r.app;
+    out.line(`${c.bold(name)} on ${r.on}  ${c.dim(`(synced ${r.syncedAt || '?'})`)}`);
+    out.line(syncText(out, r.behind, r.ahead));
+    if (r.git) gitLine(out, r.git);
+    if (r.changes && r.changes.length) {
+        out.line(c.cyan('Changed on the instance since your base'));
+        for (const x of r.changes) {
+            const verb = x.change === 'changed' ? '' : x.change + ' ';
+            const who = x.updatedBy ? c.dim(`  ${x.updatedBy} ${x.updatedOn || ''}`) : '';
+            const clash = x.localEdit ? c.red('  also edited here: a conflict') : '';
+            out.line(`  ${verb}${x.key}${who}${clash}`);
+        }
+    }
+    for (const n of r.notes || []) out.line(c.dim('note: ' + cliText(n)));
+    // Both behind: git first (a teammate's commits may already hold the instance changes), then the instance.
+    const steps: string[] = [];
+    if (r.git && r.git.behind && !r.git.branchAhead) steps.push('rpforge pull --git');
+    if (r.behind) steps.push('rpforge pull --check', 'rpforge pull');
+    if (steps.length) out.line(c.dim('next: ' + steps.join('  ·  ')));
+}
+
+/** `rpf pull --check`: what the re-pull would take, restore and leave as conflicts. */
+export function renderPullPlan(out: Out, r: any): void {
+    const c = out.c;
+    if (r.upToDate) {
+        out.line(c.green('Nothing to take: the workspace has the latest from the instance'));
+        return;
+    }
+    out.line(`${c.bold('A pull would')} ${c.dim('(dry run; nothing written)')}`);
+    section(out, 'Take from the instance (no local edits there)', r.take, c.cyan);
+    section(out, 'Leave as conflicts (changed on both sides: rpforge diff, then rpforge resolve)', r.conflicts, c.red);
+    section(out, 'Restore (removed locally)', r.restore, c.yellow);
+    if (r.keptLocal && r.keptLocal.length) out.line(c.green(`Keep ${r.keptLocal.length} local change(s)`));
+    for (const n of r.notes || []) out.line(c.dim('note: ' + cliText(n)));
+    out.line(c.dim('next: rpforge pull'));
 }
 
 export function renderPull(out: Out, r: any): void {

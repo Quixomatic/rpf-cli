@@ -4,6 +4,15 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
+## 1.0.2 (unreleased)
+
+- `rpf status` shows how far the workspace is behind / ahead of the instance and of its git upstream (fetched), with
+  git first in the next steps; `rpf status --quick` is the one-read check (behind, ahead, collisions, git).
+  `rpf pull --check` is the re-pull's dry run; `rpf pull` inside a workspace is documented as the re-pull;
+  `rpf pull --git` fast-forwards the workspace's git branch (refused when diverged). `rpf push` prints "pull first"
+  warnings for either upstream before the plan. Forge gets the engine's `behind`, `git` and `pull` (dry run, re-pull,
+  git) through `rpf forge`'s core. Skill references updated (`workspace.md`, `cli.md`).
+
 ## 1.0.1 (2026-12-01)
 
 - **`rpf forge` stops completely.** Ctrl+C, a hand-off to the desktop app ("Move it into the app") and the desktop

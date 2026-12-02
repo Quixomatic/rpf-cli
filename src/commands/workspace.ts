@@ -8,6 +8,7 @@ import { instanceKey, isComponentManifest, readManifest } from '@quixomatic/rpf-
 import { COMPONENT_ID_RE } from '@quixomatic/rpf-core/create/component-id.ts';
 import { pull as enginePull } from '@quixomatic/rpf-core/workspace/pull.ts';
 import { status as engineStatus } from '@quixomatic/rpf-core/workspace/status.ts';
+import { behind as engineBehind } from '@quixomatic/rpf-core/workspace/behind.ts';
 import { diff as engineDiff, type Against } from '@quixomatic/rpf-core/workspace/diff.ts';
 import { resolveEntries, type ResolveAction } from '@quixomatic/rpf-core/workspace/resolve.ts';
 import { check as engineCheck } from '@quixomatic/rpf-core/workspace/check.ts';
@@ -28,7 +29,11 @@ import {
     renderCheck,
     renderDiff,
     renderPlan,
+    renderBehind,
+    renderGitPull,
     renderPull,
+    renderPullPlan,
+    renderStale,
     renderRename,
     renderResolve,
     renderStatus,
@@ -209,6 +214,10 @@ export interface PullOptions {
     keepRemoved?: boolean;
     ignore?: string;
     images?: string;
+    /** An existing workspace: show what the re-pull would take and the conflicts it would leave; write nothing. */
+    check?: boolean;
+    /** An existing workspace: fast-forward its git branch from the upstream (git pull --ff-only), not the instance. */
+    git?: boolean;
 }
 
 /** Where a new workspace goes: --dir, the profile's saved folder, the saved default, ./apps, the current folder. */
@@ -227,6 +236,7 @@ export async function pull(ctx: Ctx, portalArg: string | undefined, o: PullOptio
         throw usage(`--mode ${o.mode}: one of auto, fresh, adopt`);
     const ws = currentWorkspace(ctx);
     const wsManifest = ws ? readManifest(ws) : null;
+    if (o.git) return pullGit(ctx, ws);
     if (o.component || o.app || (!portalArg && isComponentManifest(wsManifest))) return pullComponents(ctx, ws, o);
     const c = await connect(ctx);
     let portal = portalArg || '';
@@ -260,6 +270,16 @@ export async function pull(ctx: Ctx, portalArg: string | undefined, o: PullOptio
         ctx.out.info(`new workspaces go into ${rel(base)} (${b.why})`);
     }
     configure(base || dirname(out), out || base);
+    if (o.check) {
+        if (!out || !readManifest(out))
+            throw usage('--check needs an existing workspace: run it inside one (or --dir), not for a first pull');
+        const plan: any = await step(ctx, `Checking ${rel(out)} against ${c.key}`, () =>
+            enginePull(c.client, { portal, out, keepRemoved: !!o.keepRemoved, check: true })
+        );
+        if (!ctx.out.o.json) renderPullPlan(ctx.out, plan);
+        finish(ctx, 'pull', c, plan, failed(plan));
+        return;
+    }
     const args = {
         portal,
         name: o.name,
@@ -298,6 +318,21 @@ export async function pull(ctx: Ctx, portalArg: string | undefined, o: PullOptio
 }
 
 /**
+ * `rpforge pull --git` (.plans/forge-repull.md §git): fast-forwards the workspace's git branch from its upstream, the
+ * other way a workspace falls behind (teammates' commits). No instance call; refused when the branch diverged.
+ * @param ctx the command context
+ * @param ws the current workspace folder ('' = none)
+ */
+async function pullGit(ctx: Ctx, ws: string): Promise<void> {
+    if (!ws) throw usage('--git needs a workspace: run it inside one (or --dir)');
+    const result: any = await step(ctx, `Pulling git into ${rel(ws)}`, async () =>
+        enginePull(null as unknown as ForgeClient, { out: ws, git: true })
+    );
+    if (!ctx.out.o.json) renderGitPull(ctx.out, result);
+    finish(ctx, 'pull', null, result, failed(result));
+}
+
+/**
  * `rpforge pull --component <ids> [--app <scope>]` and `rpforge pull` in a component workspace
  * (.plans/component-workspaces.md §3): adds the components to the tracked list and pulls them (three-way in an
  * existing workspace); outside one, `--app` makes a new component workspace (--name / --out / --dir).
@@ -328,6 +363,15 @@ async function pullComponents(ctx: Ctx, ws: string, o: PullOptions): Promise<voi
         ctx.out.info(`new workspaces go into ${rel(base)} (${b.why})`);
     }
     configure(base || dirname(out), out || base);
+    if (o.check) {
+        if (!out || !readManifest(out)) throw usage('--check needs an existing workspace (not a first pull)');
+        const plan: any = await step(ctx, `Checking ${rel(out)} against ${c.key}`, () =>
+            enginePull(c.client, { out, keepRemoved: !!o.keepRemoved, check: true })
+        );
+        if (!ctx.out.o.json) renderPullPlan(ctx.out, plan);
+        finish(ctx, 'pull', c, plan, failed(plan));
+        return;
+    }
     const args: any = {
         app: o.app,
         components: ids,
@@ -368,11 +412,20 @@ async function pullComponents(ctx: Ctx, ws: string, o: PullOptions): Promise<voi
 
 /* ---------------- status ---------------- */
 
-export async function status(ctx: Ctx): Promise<void> {
+export async function status(ctx: Ctx, o: { quick?: boolean } = {}): Promise<void> {
     const ws = requireWorkspace(ctx);
     const c = await connect(ctx);
     requireTracked(ws, c);
     configure(dirname(ws), ws);
+    if (o.quick) {
+        // One metadata read (no file content): behind / ahead and which incoming changes collide with local edits.
+        const quick: any = await step(ctx, `Checking ${rel(ws)} against ${c.key}`, () =>
+            engineBehind(c.client, { workspace: ws })
+        );
+        if (!ctx.out.o.json) renderBehind(ctx.out, quick);
+        finish(ctx, 'status', c, quick, failed(quick));
+        return;
+    }
     const result: any = await step(ctx, `Comparing ${rel(ws)} with ${c.key}`, () =>
         engineStatus(c.client, { workspace: ws })
     );
@@ -562,6 +615,8 @@ export async function pushCmd(ctx: Ctx, o: PushOptions): Promise<void> {
         enginePush(c.client, { ...common, dryRun: true })
     );
     const human = !ctx.out.o.json;
+    // A stale base on either upstream (T3: "Branch is behind upstream. Pull/rebase before pushing."): said first.
+    if (human) renderStale(ctx.out, dry);
     if (dry.refused) {
         if (human) ctx.out.line(ctx.out.c.red('refused: ' + cliText(dry.reason)));
         if (human && dry.conflicts) for (const x of dry.conflicts) ctx.out.line(`  ${x.key}`);
@@ -640,7 +695,7 @@ export function registerWorkspace(program: Command, run: Run): void {
         .command('pull')
         .argument('[portal]', 'portal slug or sys_id (default: the current workspace’s portal)')
         .description(
-            'Bring a portal into a local workspace: a fresh pull into a new folder, adopt a folder with files, or a three-way re-sync of the current workspace. Read-only on the instance'
+            'Bring a portal into a local workspace: a fresh pull into a new folder, adopt a folder with files, or (inside a workspace) a three-way re-pull of what changed on the instance since your base: instance changes taken, local edits kept, collisions left as conflicts for rpf resolve. Read-only on the instance'
         )
         .option('--component <ids>', 'component workspace: components to add and pull (comma-separated <ns>/<key>)')
         .option('--app <scope>', 'component workspace: the application of a new one')
@@ -649,16 +704,22 @@ export function registerWorkspace(program: Command, run: Run): void {
         .option('--update-set <name>', 'the in-progress update set pushes write into (name or sys_id)')
         .option('--mode <mode>', 'auto (default), fresh or adopt')
         .option('--keep-removed', 're-sync: leave records and files removed locally removed')
+        .option('--check', 're-sync dry run: what a pull would take and the conflicts it would leave; writes nothing')
+        .option(
+            '--git',
+            "fast-forward the workspace's git branch from its upstream (teammates' commits); not the instance"
+        )
         .option('--ignore <keys>', 'comma-separated keys the workspace never pulls (kept in the manifest)')
         .option('--images <names>', 'comma-separated image names to pull even when no file names them');
     pullCmd.action(run((ctx) => pull(ctx, pullCmd.processedArgs[0], pullCmd.opts())));
 
-    program
+    const statusCmd = program
         .command('status')
         .description(
-            'Three-way status: local changes, instance changes (who and when), conflicts, converged, renames, untracked files'
+            'Three-way status: behind / ahead of the instance, local changes, instance changes (who and when), conflicts, converged, renames, untracked files'
         )
-        .action(run((ctx) => status(ctx)));
+        .option('--quick', 'one metadata read: behind / ahead counts and collisions, no file content');
+    statusCmd.action(run((ctx) => status(ctx, statusCmd.opts())));
 
     const diffCmd = program
         .command('diff')
