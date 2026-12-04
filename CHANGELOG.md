@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.3 (unreleased)
+## 1.0.3 (2026-12-04)
 
 - Lockstep release with the other rpf packages (rpf-core 1.0.3: the update-set capture check follows React Portal 1.80.0–1.86.0 table merges). No changes in this package.
 
