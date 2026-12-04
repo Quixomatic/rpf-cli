@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.4 (unreleased)
+## 1.0.4 (2026-12-04)
 
 - `rpf types`: the workspace's editor types for VS Code (rpf-core 1.0.4): `tsconfig.json` when missing,
   `.forge/types/` and the read-only `.forge/deps/` copies of the records your components import. `--no-deps` stays
