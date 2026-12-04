@@ -103,6 +103,7 @@ export interface InitOptions {
     git?: boolean;
     readme?: boolean;
     skills?: boolean;
+    tsconfig?: boolean;
     pull?: boolean;
     requestId?: string;
 }
@@ -227,6 +228,7 @@ export function flagAnswers(o: InitOptions, given: (name: string) => boolean): I
     if (given('git')) extras.git = !!o.git;
     if (given('readme')) extras.readme = !!o.readme;
     if (given('skills')) extras.skills = !!o.skills;
+    if (given('tsconfig')) extras.tsconfig = !!o.tsconfig;
     if (Object.keys(extras).length) a.extras = extras;
     return a;
 }
@@ -990,6 +992,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
             { value: 'gitignore', label: '.gitignore', hint: '.forge/ (the local base copy)' },
             { value: 'readme', label: 'README.md', hint: 'the next commands' },
             { value: 'skills', label: 'Agent skills', hint: 'rpforge skills install (.claude/skills)' },
+            { value: 'tsconfig', label: 'tsconfig.json', hint: 'editor types for VS Code (rpf types)' },
         ];
         if (!inRepo) opts.push({ value: 'git', label: 'git init', hint: 'not inside a repository' });
         const pick = answered(
@@ -1004,6 +1007,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
         ex.gitignore = pick.includes('gitignore');
         ex.readme = pick.includes('readme');
         ex.skills = pick.includes('skills');
+        ex.tsconfig = pick.includes('tsconfig');
         ex.git = pick.includes('git');
     }
     const extras = {
@@ -1011,6 +1015,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
         gitignore: ex.gitignore !== false,
         readme: ex.readme !== false,
         skills: ex.skills !== false,
+        tsconfig: ex.tsconfig !== false,
         git: ex.git !== undefined ? ex.git && !inRepo : !inRepo,
     };
 
@@ -1051,6 +1056,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
         if (extras.readme) local.push('write README.md');
         if (extras.git) local.push('git init');
         if (extras.skills) local.push('install the agent skills (.claude/skills)');
+        if (extras.tsconfig) local.push('write tsconfig.json and .forge/types (editor types)');
     } else local.push('no local folder (--no-pull)');
     if (human) {
         ctx.out.line('');
@@ -1142,12 +1148,20 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
         });
         try {
             pulled = await step(ctx, `Pulling ${slug} into ${rel(folder)}`, () =>
-                enginePull(client, { portal: created.id || slug, out: folder, updateSet: setRef, mode: 'fresh' })
+                enginePull(client, {
+                    portal: created.id || slug,
+                    out: folder,
+                    updateSet: setRef,
+                    mode: 'fresh',
+                    // The editor types come with the pull (rpf-core workspace/types.ts); this extra: tsconfig.json.
+                    tsconfig: extras.tsconfig,
+                })
             );
         } catch (e) {
             pullError = (e as Error).message || String(e);
         }
         if (!pullError) {
+            if (pulled && pulled.types && pulled.types.tsconfig === 'written') files.push('tsconfig.json');
             if (extras.prettierrc) {
                 writeFileSync(join(folder, '.prettierrc.json'), prettierrcText());
                 files.push('.prettierrc.json');
@@ -1291,6 +1305,7 @@ export function registerInit(program: Command, run: Run): void {
         .option('--no-git', "don't git init")
         .option('--no-readme', "don't write README.md")
         .option('--no-skills', "don't install the agent skills into the project's .claude/skills")
+        .option('--no-tsconfig', "don't write tsconfig.json (the editor types under .forge/types are still written)")
         .option('--no-pull', "create the draft only; don't pull it into a folder")
         .option('--request-id <id>', 'idempotency key: a retry with the same id replays instead of duplicating');
     cmd.option('--component', 'a component-only workspace (no portal): app, update set, then --pull and / or --new')
@@ -1316,6 +1331,7 @@ export function registerInit(program: Command, run: Run): void {
                 git: o.git,
                 readme: o.readme,
                 skills: o.skills,
+                tsconfig: o.tsconfig,
             });
         })
     );

@@ -231,6 +231,65 @@ export function renderPull(out: Out, r: any): void {
     for (const k of r.unknownIgnores || []) out.line(c.yellow(`ignore key matches nothing: ${k}`));
     if (r.missingIncludes && r.missingIncludes.length)
         out.line(c.yellow(`missing includes: ${JSON.stringify(r.missingIncludes)}`));
+    if (r.types) {
+        if (r.types.error) out.line(c.yellow(`editor types not written: ${cliText(r.types.error)}`));
+        else {
+            out.line(c.dim(`editor types: ${typesLine(r.types)}`));
+            for (const w of r.types.warnings || []) out.line(c.yellow('warn ') + cliText(w));
+        }
+    }
+}
+
+/**
+ * One line about a types run: the root config and the dependency copies.
+ * @param t the workspace_types result
+ */
+function typesLine(t: any): string {
+    const root: Record<string, string> = {
+        written: 'tsconfig.json written',
+        linked: 'tsconfig.json linked',
+        own: 'tsconfig.json is your own',
+        skipped: 'tsconfig.json skipped',
+        left: 'tsconfig.json left alone',
+    };
+    const d = t.deps || {};
+    const deps = d.skipped
+        ? `.forge/deps not refreshed (${d.skipped})`
+        : `.forge/deps ${d.records || 0} record(s), ${d.files || 0} file(s)`;
+    return `${root[t.tsconfig] || t.tsconfig} · ${deps}`;
+}
+
+/**
+ * `rpf types`: what was written, or (--check) what is stale.
+ * @param out the output
+ * @param r the workspace_types result
+ */
+export function renderTypes(out: Out, r: any): void {
+    const c = out.c;
+    if ('upToDate' in r) {
+        out.line(r.upToDate ? c.green('Editor types are up to date') : c.yellow('Editor types are stale'));
+        out.line(`tsconfig.json: ${r.tsconfig}`);
+        for (const f of r.stale || []) out.line(`  stale: ${f}`);
+        const d = r.deps || {};
+        if (d.never) out.line(`.forge/deps: never copied (${d.imports || 0} imported record(s))`);
+        else {
+            out.line(`.forge/deps: ${d.records} record(s), copied ${d.fetchedAt}`);
+            if (d.notCopied) out.line(`  imported but not copied: ${d.notCopied.join(', ')}`);
+        }
+        for (const w of r.warnings || []) out.line(c.yellow('warn ') + cliText(w));
+        if (!r.upToDate) out.line(c.dim('rpf types writes them'));
+        return;
+    }
+    out.line(`${c.bold('Editor types')} for ${rel(r.dir || '')}: ${typesLine(r)}`);
+    const files = (r.written || []).length;
+    out.line(
+        c.dim(files ? `wrote ${files} file(s): ${r.written.join(', ')}` : 'nothing to rewrite under .forge/types')
+    );
+    const d = r.deps || {};
+    if (d.missing && d.missing.length) out.line(c.dim(`not on the instance (typed as any): ${d.missing.join(', ')}`));
+    for (const f of d.failed || []) out.line(c.yellow(`could not read ${f.id}: ${cliText(f.error)}`));
+    for (const w of r.warnings || []) out.line(c.yellow('warn ') + cliText(w));
+    if (r.next) out.line(c.dim(`next: ${cliText(r.next)}`));
 }
 
 export function countsText(n: any): string {

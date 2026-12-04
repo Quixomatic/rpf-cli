@@ -45,6 +45,8 @@ export interface ComponentInitOptions {
     git?: boolean;
     readme?: boolean;
     skills?: boolean;
+    /** false (--no-tsconfig): no tsconfig.json (the editor types under .forge/types are still written). */
+    tsconfig?: boolean;
 }
 
 /** Compares dotted versions (missing parts are 0). */
@@ -363,9 +365,17 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
         typesFrom: '',
     });
     const pulled: any = await step(ctx, `Pulling into ${rel(folder) || folder}`, () =>
-        enginePull(client, { app: app.id, components: pullIds, out: folder, updateSet: setRef, mode: 'fresh' })
+        enginePull(client, {
+            app: app.id,
+            components: pullIds,
+            out: folder,
+            updateSet: setRef,
+            mode: 'fresh',
+            tsconfig: o.tsconfig !== false,
+        })
     );
     const files: string[] = [];
+    if (pulled.types && pulled.types.tsconfig === 'written') files.push('tsconfig.json');
     if (newIds.length) {
         const made = await writeNewComponent(folder, newIds[0], (o.kind || 'widget') as Kind);
         files.push(...made);

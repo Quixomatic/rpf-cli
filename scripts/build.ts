@@ -2,8 +2,10 @@
  * Build dist/cli.mjs: one ESM file for Node 24+, with @quixomatic/rpf-core and @quixomatic/rpf-mcp bundled in (exact
  * pinned devDependencies), and every third-party package left external (they're rpf's own `dependencies`).
  *
- * Also copied into the package: skills/ (rpf-core's guides), examples/ (rpf-core's examples) and assets/dev-host (the
- * @quixomatic/rpf-dev-host build, without source maps). Forge is not part of rpf: it ships as @quixomatic/rpf-forge.
+ * Also copied into the package: skills/ (rpf-core's guides), examples/ (rpf-core's examples), assets/dev-host (the
+ * @quixomatic/rpf-dev-host build, without source maps) and assets/types (the workspace editor types: rpf-core's
+ * host declarations, and under lib/ the type packages rpf-core's TYPE_PACKAGES lists, declarations and licenses
+ * only). Forge is not part of rpf: it ships as @quixomatic/rpf-forge.
  *
  * No React Portal app source may ship in the public package: an import of the host (portal-host) fails the build, and
  * scripts/check-pack.ts verifies the tarball. The theme color code is rpf-core's own (MIT).
@@ -14,6 +16,7 @@ import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyTypePackage, typePackageDirs } from '@quixomatic/rpf-core/workspace/types.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
@@ -50,6 +53,14 @@ cpSync(join(DEV_HOST, 'dist'), join(ROOT, 'assets', 'dev-host'), {
     recursive: true,
     filter: (src) => !src.endsWith('.map'),
 });
+// The workspace editor types (rpf-core workspace/types.ts finds them in dist/../assets/types): the host declarations
+// and the type packages, resolved from rpf-core (its dependencies) and copied the way a workspace gets them.
+rmSync(join(ROOT, 'assets', 'types'), { recursive: true, force: true });
+cpSync(join(CORE, 'types'), join(ROOT, 'assets', 'types'), { recursive: true });
+for (const [name, dir] of typePackageDirs()) {
+    if (!dir) throw new Error(`${name} is not installed beside rpf-core: run pnpm install`);
+    copyTypePackage(dir, join(ROOT, 'assets', 'types', 'lib', name));
+}
 // Forge left rpf in 1.0 (it's @quixomatic/rpf-forge): a stale copy from an older build must not ship.
 rmSync(join(ROOT, 'assets', 'forge-app'), { recursive: true, force: true });
 

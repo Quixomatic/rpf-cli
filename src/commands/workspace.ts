@@ -14,6 +14,7 @@ import { resolveEntries, type ResolveAction } from '@quixomatic/rpf-core/workspa
 import { check as engineCheck } from '@quixomatic/rpf-core/workspace/check.ts';
 import { push as enginePush } from '@quixomatic/rpf-core/workspace/push.ts';
 import { rename as engineRename } from '@quixomatic/rpf-core/workspace/rename.ts';
+import { workspaceTypes as engineTypes } from '@quixomatic/rpf-core/workspace/types.ts';
 import {
     AmbiguousProfile,
     findWorkspace,
@@ -37,10 +38,11 @@ import {
     renderRename,
     renderResolve,
     renderStatus,
+    renderTypes,
 } from '#src/render.ts';
 
 /**
- * The workspace commands (pull, status, diff, resolve, check, push, rename): thin front ends over forge-core's
+ * The workspace commands (pull, status, diff, resolve, check, push, rename, types): thin front ends over forge-core's
  * workspace engine, the same functions the Forge MCP's workspace_* tools call, with the same arguments. `--json`
  * prints the engine's result object unchanged inside the CLI envelope ({ ok, command, profile, instance, … }).
  *
@@ -218,6 +220,10 @@ export interface PullOptions {
     check?: boolean;
     /** An existing workspace: fast-forward its git branch from the upstream (git pull --ff-only), not the instance. */
     git?: boolean;
+    /** false (--no-types): don't refresh the editor types after the pull. */
+    types?: boolean;
+    /** false (--no-deps): refresh the editor types without the .forge/deps copies. */
+    deps?: boolean;
 }
 
 /** Where a new workspace goes: --dir, the profile's saved folder, the saved default, ./apps, the current folder. */
@@ -289,6 +295,8 @@ export async function pull(ctx: Ctx, portalArg: string | undefined, o: PullOptio
         keepRemoved: !!o.keepRemoved,
         ignore: list(o.ignore),
         images: list(o.images),
+        types: o.types !== false,
+        deps: o.deps !== false,
     };
     let result: any;
     for (;;) {
@@ -380,6 +388,8 @@ async function pullComponents(ctx: Ctx, ws: string, o: PullOptions): Promise<voi
         updateSet: o.updateSet,
         mode: o.mode,
         keepRemoved: !!o.keepRemoved,
+        types: o.types !== false,
+        deps: o.deps !== false,
     };
     let result: any;
     for (;;) {
@@ -550,6 +560,45 @@ export async function checkCmd(
     finish(ctx, 'check', c, result, failed(result) || result.ok === false);
 }
 
+/* ---------------- types ---------------- */
+
+export interface TypesOptions {
+    /** false (--no-deps): local types only, no instance call. */
+    deps?: boolean;
+    /** true (--tsconfig) writes tsconfig.json even after an earlier skip; false (--no-tsconfig) skips it. */
+    tsconfig?: boolean;
+    /** Report what is stale; write nothing. */
+    check?: boolean;
+}
+
+/**
+ * `rpf types`: writes the workspace's editor types (tsconfig.json when missing, .forge/types/) and refreshes the
+ * read-only copies of imported records in .forge/deps (rpf-core workspace/types.ts). `--no-deps` and `--check` need
+ * no instance. `--check` exits 1 when something is stale.
+ * @param ctx the command context
+ * @param o the options
+ */
+export async function typesCmd(ctx: Ctx, o: TypesOptions): Promise<void> {
+    const ws = requireWorkspace(ctx);
+    let c: Conn | null = null;
+    if (!o.check && o.deps !== false) {
+        c = await connect(ctx);
+        requireTracked(ws, c);
+    }
+    configure(dirname(ws), ws);
+    const label = o.check ? `Checking the editor types of ${rel(ws)}` : `Writing the editor types of ${rel(ws)}`;
+    const result: any = await step(ctx, label, () =>
+        engineTypes(c ? c.client : null, {
+            workspace: ws,
+            deps: o.deps !== false,
+            tsconfig: o.tsconfig,
+            check: !!o.check,
+        })
+    );
+    if (!ctx.out.o.json) renderTypes(ctx.out, result);
+    finish(ctx, 'types', c, result, failed(result) || (!!o.check && result.upToDate === false));
+}
+
 /* ---------------- push ---------------- */
 
 export interface PushOptions {
@@ -710,7 +759,9 @@ export function registerWorkspace(program: Command, run: Run): void {
             "fast-forward the workspace's git branch from its upstream (teammates' commits); not the instance"
         )
         .option('--ignore <keys>', 'comma-separated keys the workspace never pulls (kept in the manifest)')
-        .option('--images <names>', 'comma-separated image names to pull even when no file names them');
+        .option('--images <names>', 'comma-separated image names to pull even when no file names them')
+        .option('--no-types', "don't refresh the editor types (tsconfig.json, .forge/types, .forge/deps) afterwards")
+        .option('--no-deps', 'refresh the editor types without the .forge/deps copies of imported records');
     pullCmd.action(run((ctx) => pull(ctx, pullCmd.processedArgs[0], pullCmd.opts())));
 
     const statusCmd = program
@@ -745,6 +796,17 @@ export function registerWorkspace(program: Command, run: Run): void {
         .option('--update-set', "also check the update set's coverage (needs read access to sys_update_xml)")
         .option('--remove-files <paths>', 'comma-separated source files to delete on the instance too');
     check.action(run((ctx) => checkCmd(ctx, check.opts())));
+
+    const types = program
+        .command('types')
+        .description(
+            'Editor types for VS Code: tsconfig.json (when missing), .forge/types/ (the host and React declarations) and .forge/deps/ (read-only copies of the records your components import). Every pull does it too. Read-only on the instance'
+        )
+        .option('--no-deps', 'local types only: no instance call, .forge/deps left as it is')
+        .option('--tsconfig', 'write tsconfig.json even if an earlier init skipped it (never over your own)')
+        .option('--no-tsconfig', "don't write tsconfig.json (remembered for later pulls)")
+        .option('--check', 'report what is stale and write nothing (exit 1 when not up to date)');
+    types.action(run((ctx) => typesCmd(ctx, types.opts())));
 
     const push = program
         .command('push')

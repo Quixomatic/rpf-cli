@@ -4,6 +4,23 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
+## 1.0.4 (unreleased)
+
+- `rpf types`: the workspace's editor types for VS Code (rpf-core 1.0.4): `tsconfig.json` when missing,
+  `.forge/types/` and the read-only `.forge/deps/` copies of the records your components import. `--no-deps` stays
+  offline, `--check` reports what is stale and writes nothing (exit 1 when not up to date), `--tsconfig` /
+  `--no-tsconfig` decide the root config (never over your own).
+- `rpf pull` refreshes the editor types after the pull; `--no-types` skips that, `--no-deps` skips the copies. The
+  pull output gets an "editor types" line.
+- `rpf init` (portal and `--component`): a new "tsconfig.json" extra, on by default (`--no-tsconfig`); the types under
+  `.forge/types` come with the pull either way.
+- `rpf check --tsc` uses the workspace's editor config (rpf-core 1.0.4: no more `@app/*` mapping, imported records
+  typed from `.forge/deps`).
+- The package ships the types in `assets/types/` (the host declarations, and under `lib/` the type packages rpf-core
+  lists: React's types, TanStack Query / Table / Virtual and dnd-kit, declarations and licenses only, about 2.9 MB),
+  copied by the build; `check:pack` allows exactly those files.
+- Tests: `test/types.ts` (source and `--dist`) against a mocked instance.
+
 ## 1.0.3 (2026-12-04)
 
 - Lockstep release with the other rpf packages (rpf-core 1.0.3: the update-set capture check follows React Portal 1.80.0–1.86.0 table merges). No changes in this package.

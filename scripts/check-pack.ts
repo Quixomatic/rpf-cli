@@ -61,11 +61,32 @@ const EXAMPLE_FILE = /^examples\/(index\.json|[a-z0-9-]+\/[A-Za-z0-9@_./-]+\.(md
 // The dev host's build (rpf dev): JS chunks, their license notes, the kit's CSS deps and two JSON manifests.
 const DEV_HOST_FILE =
     /^assets\/dev-host\/((boot|stage)\.js|chunks\/[A-Za-z0-9_.-]+\.js|[A-Za-z0-9_./-]+\.LEGAL\.txt|css\/(tw-animate|shadcn-tailwind)\.css|kit-(candidates|manifest)\.json|THIRD_PARTY_NOTICES\.txt)$/;
+// The workspace editor types (rpf types): the host's runtime and kit declarations, and the type packages under lib/
+// (declarations, package.json and license files only).
+const TYPES_FILE =
+    /^assets\/types\/((portal-runtime|host-kit)\.d\.ts|lib\/(@[a-z0-9-]+\/)?[a-z0-9-]+\/([A-Za-z0-9_./-]+\.d\.m?ts|([A-Za-z0-9_.-]+\/)*package\.json|LICENSE))$/;
 for (const f of files) {
-    if (!DEV_HOST_FILE.test(f) && !EXAMPLE_FILE.test(f)) console.log('  ' + f);
-    if (!ALLOWED.has(f) && !SKILL_FILE.test(f) && !EXAMPLE_FILE.test(f) && !DEV_HOST_FILE.test(f))
+    if (!DEV_HOST_FILE.test(f) && !EXAMPLE_FILE.test(f) && !TYPES_FILE.test(f)) console.log('  ' + f);
+    if (
+        !ALLOWED.has(f) &&
+        !SKILL_FILE.test(f) &&
+        !EXAMPLE_FILE.test(f) &&
+        !DEV_HOST_FILE.test(f) &&
+        !TYPES_FILE.test(f)
+    )
         fail(`unexpected file in the package: ${f}`);
 }
+console.log(`  assets/types: ${files.filter((f) => TYPES_FILE.test(f)).length} files`);
+for (const want of [
+    'assets/types/portal-runtime.d.ts',
+    'assets/types/host-kit.d.ts',
+    'assets/types/lib/@types/react/index.d.ts',
+    'assets/types/lib/@types/react/LICENSE',
+    'assets/types/lib/csstype/index.d.ts',
+    'assets/types/lib/@tanstack/react-query/package.json',
+    'assets/types/lib/@dnd-kit/core/LICENSE',
+])
+    if (!files.includes(want)) fail('missing from the package: ' + want);
 // Forge is the @quixomatic/rpf-forge add-on (its own check-pack covers its build): nothing of it ships here.
 if (files.some((f) => f.startsWith('assets/forge-app/')))
     fail('assets/forge-app is in the package (Forge is rpf-forge)');
