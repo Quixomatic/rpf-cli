@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.5 (unreleased)
+## 1.0.5 (2026-12-05)
 
 - Tests: "refs compare: text output leads with the source" is deterministic (rpf-core 1.0.5: the agent browser
   closes completely and retries a locked profile; it failed in Publish run 47409561843). `test/update-helper.ts`
