@@ -1,6 +1,6 @@
 {
     "name": "@quixomatic/rpf",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "description": "React Portal from the terminal: instance profiles, sign-in, new draft portals, local workspaces, live lookups, built-in Claude Code skills, health checks and the Forge MCP server for ServiceNow instances running React Portal.",
     "keywords": [
         "servicenow",

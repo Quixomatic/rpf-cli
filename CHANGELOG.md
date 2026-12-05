@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.6 (unreleased)
+## 1.0.6 (2026-12-05)
 
 - `rpf forge` passes the dev server's startup phases (rpf-core `dev/phase.ts`) to Forge, so its Preview says what
   the boot waits for ("Signing in…", "Compiling components (3/12)…").
