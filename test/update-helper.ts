@@ -532,8 +532,13 @@ ok(
             /waiting for Forge/.test(log) && log.includes(node.stdout.trim()) && /started rpf forge/.test(log),
             log
         );
-        await new Promise((r) => setTimeout(r, 300));
-        const forgeLog = existsSync(job.files.forgeLog) ? readFileSync(job.files.forgeLog, 'utf8') : '';
+        // The relaunched process writes its line when it is up: read the log until it is there (10 s).
+        const readForgeLog = () => (existsSync(job.files.forgeLog) ? readFileSync(job.files.forgeLog, 'utf8') : '');
+        let forgeLog = readForgeLog();
+        for (const end = Date.now() + 10_000; !forgeLog.includes(`fake forge up on ${port}`) && Date.now() < end; ) {
+            await new Promise((r) => setTimeout(r, 50));
+            forgeLog = readForgeLog();
+        }
         ok(
             "real run: the relaunched process's output goes to forge.log",
             forgeLog.includes(`fake forge up on ${port}`),
