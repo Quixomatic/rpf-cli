@@ -17,6 +17,7 @@ import { readProfiles, resolveConfig } from '@quixomatic/rpf-core/profiles/profi
 import { configProblem } from '@quixomatic/rpf-core/config.ts';
 import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
 import { startDevServer, type BrowserWrite } from '@quixomatic/rpf-core/dev/server.ts';
+import type { DevPhase } from '@quixomatic/rpf-core/dev/phase.ts';
 import { findBrowser } from '@quixomatic/rpf-core/dev/agent.ts';
 import { assetsDir as devHostAssets } from './dev.ts';
 import { configure as configureEngine } from './workspace.ts';
@@ -176,7 +177,11 @@ export function makeForgeCore() {
         startDevServer: async (
             dir: string,
             log: (line: string) => void,
-            extra?: { frameAncestors?: string[]; onBrowserWrite?: (w: BrowserWrite) => Promise<boolean | null> }
+            extra?: {
+                frameAncestors?: string[];
+                onBrowserWrite?: (w: BrowserWrite) => Promise<boolean | null>;
+                onPhase?: (p: DevPhase) => void;
+            }
         ) => {
             const r = resolveConfig({ dir, profiles: readProfiles() }, { clientVersion: `rpforge/${VERSION}` });
             const problem = configProblem(r.config);
@@ -193,6 +198,7 @@ export function makeForgeCore() {
                 log,
                 frameAncestors: extra?.frameAncestors,
                 onBrowserWrite: extra?.onBrowserWrite,
+                onPhase: extra?.onPhase,
             });
         },
         mcpCommand: () =>

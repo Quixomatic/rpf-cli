@@ -4,6 +4,11 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
+## 1.0.6 (unreleased)
+
+- `rpf forge` passes the dev server's startup phases (rpf-core `dev/phase.ts`) to Forge, so its Preview says what
+  the boot waits for ("Signing in…", "Compiling components (3/12)…").
+
 ## 1.0.5 (2026-12-05)
 
 - Tests: "refs compare: text output leads with the source" is deterministic (rpf-core 1.0.5: the agent browser
