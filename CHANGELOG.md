@@ -4,6 +4,13 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
+## 1.0.8 (unreleased)
+- `rpf dev`'s proxy guards from rpf-core (security audit T2 to T4): proxied instance HTML, SVG and XML render
+  sandboxed on the dev origin; the read-only browser parses GraphQL requests (batched and GET `?query=` included)
+  and refuses any mutation or subscription; read-only GETs pass only for known reads (`/xmlhttp.do`, other scripted
+  REST GETs and `sys_action` requests are refused). New dependency: `graphql` 17.1.0 (rpf-core's GraphQL parser,
+  kept external like rpf-core's other dependencies).
+
 ## 1.0.7 (2026-12-05)
 
 - Lockstep release with the other rpf packages (rpf-forge 1.0.7: the Build plan tab). No changes in this package.
