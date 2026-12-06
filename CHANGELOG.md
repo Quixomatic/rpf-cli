@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.8 (unreleased)
+## 1.0.8 (2026-12-06)
 - `rpf dev`'s proxy guards from rpf-core (security audit T2 to T4): proxied instance HTML, SVG and XML render
   sandboxed on the dev origin; the read-only browser parses GraphQL requests (batched and GET `?query=` included)
   and refuses any mutation or subscription; read-only GETs pass only for known reads (`/xmlhttp.do`, other scripted
