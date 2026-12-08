@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.9 (unreleased)
+## 1.0.9 (2026-12-08)
 - `rpf api <symbol>` prints the new "how to use it" fields through rpf-core: `use` (the import and JSX of Studio's
   Library sample), up to 3 `usages` from seeded components and `effects`; `rpf catalog` ranks with the instance's
   synonyms (React Portal 1.90+). No code change in this package.
