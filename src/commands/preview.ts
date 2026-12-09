@@ -18,6 +18,7 @@ import type { Ctx } from '#src/context.ts';
  *   rpf preview                          the home page, report on stdout
  *   rpf preview opportunities --screenshot opps.png --theme dark --width 390
  *   rpf preview --show                   watch it in a visible window (default: headless for one-shot runs)
+ *   rpf preview cases --snapshot --interactive   the page's controls as text lines with refs and hints
  *   rpf preview --attach http://127.0.0.1:9222   use a browser that already runs with remote debugging
  */
 
@@ -30,6 +31,9 @@ interface PreviewOptions {
     screenshot?: string;
     fullPage?: boolean;
     a11y?: boolean;
+    snapshot?: boolean;
+    interactive?: boolean;
+    scope?: string;
     show?: boolean;
     attach?: string;
     write?: boolean;
@@ -67,6 +71,10 @@ async function preview(ctx: Ctx, route: string | undefined, o: PreviewOptions): 
             out.screenshot = resolve(o.screenshot);
         }
         if (o.a11y) out.accessibility = await page.accessibility();
+        // The ref snapshot (rpf-core dev/snapshot.ts), as dev_snapshot returns it; refs only mean something to the
+        // page that issued them, so here it is for reading.
+        if (o.snapshot || o.interactive || o.scope)
+            out.snapshot = (await page.snapshot({ interactive: !!o.interactive, selector: o.scope || undefined })).text;
         out.network = page.networkLog().filter((n) => (n.status || 0) >= 400 || n.failed);
         if (ctx.opts.json) ctx.out.result('preview', out);
         else {
@@ -81,6 +89,7 @@ async function preview(ctx: Ctx, route: string | undefined, o: PreviewOptions): 
                 ctx.out.line(`  network: ${n.status || n.failed} ${n.method} ${n.url}`);
             if (out.screenshot) ctx.out.line(`  screenshot: ${out.screenshot}`);
             if (out.accessibility) ctx.out.line(JSON.stringify(out.accessibility, null, 1));
+            if (typeof out.snapshot === 'string') ctx.out.line(out.snapshot);
         }
     } finally {
         await browser.close();
@@ -100,6 +109,9 @@ export function registerPreview(program: Command, run: Run): void {
         .option('--screenshot <file>', 'write a PNG of the viewport (the rpf dock hidden)')
         .option('--full-page', 'with --screenshot: the whole page')
         .option('--a11y', 'include the accessibility tree')
+        .option('--snapshot', 'include the page as text lines with refs (whole page: shadow roots and iframes)')
+        .option('--interactive', 'with --snapshot: only controls')
+        .option('--scope <selector>', 'with --snapshot: only the subtrees of every match of a CSS selector')
         .option('--show', 'a visible browser window (default: headless)')
         .option('--attach <url>', 'use a browser already running with remote debugging (e.g. http://127.0.0.1:9222)')
         .option('--write', 'allow writes from this browser (default: read-only)')

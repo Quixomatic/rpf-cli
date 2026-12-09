@@ -4,6 +4,11 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
+## 1.0.10 (unreleased)
+- `rpf preview --snapshot`: the page as text lines with refs and hints (rpf-core's ref snapshot, the whole page
+  with shadow roots and iframes); `--interactive` for controls only, `--scope <selector>` for every match of a
+  selector. In `--json` output as `snapshot`.
+
 ## 1.0.9 (2026-12-08)
 - `rpf api <symbol>` prints the new "how to use it" fields through rpf-core: `use` (the import and JSX of Studio's
   Library sample), up to 3 `usages` from seeded components and `effects`; `rpf catalog` ranks with the instance's

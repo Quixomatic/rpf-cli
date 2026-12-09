@@ -82,7 +82,7 @@ claude mcp add forge -- rpf mcp --profile dev
 | `annotations list \| show <id>` | What the user pointed at in the preview and wants changed |
 | `skills install \| update \| list` | The built-in `react-portal` and `react-portal-theme` skills for Claude Code |
 | `dev` | A local preview of the workspace's portal: components compiled on your machine, live instance data through a session rpf holds, saving a file updates the page. A diagnostics dock shows problems, staged server scripts, server calls, record watch and caches |
-| `preview [route]` | Opens a route of the running `rpf dev` server in a browser rpf controls (read-only), waits until it's idle, and reports problems, console errors and server calls; `--screenshot`, `--a11y`, `--show`, `--attach <cdp url>` |
+| `preview [route]` | Opens a route of the running `rpf dev` server in a browser rpf controls (read-only), waits until it's idle, and reports problems, console errors and server calls; `--screenshot`, `--a11y`, `--snapshot` (text lines with refs; `--interactive`, `--scope <selector>`), `--show`, `--attach <cdp url>` |
 | `mcp` | The Forge MCP server on stdio, with a profile's settings (see [rpf-mcp](https://github.com/Quixomatic/rpf-mcp) for the tools) |
 | `forge [dir]` | Forge, the local agent workspace, in your browser. Needs the add-on (below) |
 | `update` | Updates rpf (npm, pnpm, bun or yarn, whichever installed it); `--check` only reports |
