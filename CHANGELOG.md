@@ -4,6 +4,8 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
+## 1.0.11 (unreleased)
+
 ## 1.0.10 (2026-12-09)
 - `rpf preview --snapshot`: the page as text lines with refs and hints (rpf-core's ref snapshot, the whole page
   with shadow roots and iframes); `--interactive` for controls only, `--scope <selector>` for every match of a
