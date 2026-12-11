@@ -11,6 +11,8 @@
 - No console windows flash on Windows when rpf runs git, npm or tsc in the background. `test/child-process.ts` checks
   every child process start.
 - `rpf types` keeps the old `.forge/deps` copies when the new ones can't be put in place (rpf-core).
+- `rpf update` and `rpf update --check` print what changed between your version and the new one, from the public
+  changelogs (`releaseNotes` with `--json`). They wait at most 3 seconds for it; offline, the update goes on without.
 
 ## 1.0.10 (2026-12-09)
 - `rpf preview --snapshot`: the page as text lines with refs and hints (rpf-core's ref snapshot, the whole page

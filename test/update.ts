@@ -4,6 +4,8 @@
  * notice. Runs on Bun (`bun run test/update.ts`).
  */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -23,7 +25,7 @@ import {
     runningWarning,
     sweepLeftovers,
 } from '@quixomatic/rpf-core/update/update-check.ts';
-import { forgeInstallSpec, makeUpdate, updateInstallCommand } from '#src/commands/update.ts';
+import { forgeInstallSpec, makeUpdate, notesLines, offeredNotes, updateInstallCommand } from '#src/commands/update.ts';
 import { relaunchedAfterUpdate } from '#src/commands/forge-addon.ts';
 import { relaunchCommand } from '#src/commands/forge.ts';
 
@@ -153,6 +155,52 @@ ok(
     json.out.slice(0, 200)
 );
 rmSync(home2, { recursive: true, force: true });
+
+/* ---------------- What changed: the notes from a local stand-in for GitHub ---------------- */
+{
+    const home4 = mkdtempSync(join(tmpdir(), 'rpf-update-notes-'));
+    let asked = 0;
+    let up = true;
+    const server = createServer((req, res) => {
+        asked++;
+        const repo = (req.url ?? '').split('/')[2];
+        if (!up) return void res.writeHead(503).end();
+        const own = repo === 'rpf-cli' ? '**Faster `rpf dev`.** It starts in half the time on a big workspace.' : '';
+        res.end(
+            `# Changelog\n\n## 9.1.0 (2026-02-01)\n\n- ${own || 'Lockstep release.'}\n\n## 9.0.0\n\n- ${repo} nine.\n`
+        );
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    // Bun sometimes freezes for about 10 s on a process's first local connections (Windows): spend that here, not in
+    // a case with a deadline.
+    await fetch(base).then((r) => r.text());
+    const viaServer = ((url: string, init: RequestInit) =>
+        fetch(url.replace('https://raw.githubusercontent.com', base), init)) as unknown as typeof fetch;
+
+    up = false;
+    ok('notes: none while GitHub fails', (await offeredNotes(home4, '9.1.0', viaServer)).length === 0);
+    up = true;
+    const notes = await offeredNotes(home4, '9.1.0', viaServer);
+    ok('notes: the failure was not kept; both versions', notes.map((n) => n.version).join() === '9.1.0,9.0.0', notes);
+    const before = asked;
+    ok(
+        'notes: read once, then from the rpf home',
+        (await offeredNotes(home4, '9.1.0', viaServer)).length === 2 && asked === before
+    );
+    await offeredNotes(home4, '9.0.0', viaServer);
+    ok('notes: another version is read again', asked > before);
+
+    const lines = notesLines(notes.slice(0, 1), 40);
+    ok(
+        'notes in the terminal: plain text, wrapped under their bullet',
+        lines.join('\n') ===
+            '\n9.1.0 (2026-02-01)\n  CLI and MCP\n  - Faster rpf dev. It starts in half\n    the time on a big workspace.',
+        lines
+    );
+    server.close();
+    rmSync(home4, { recursive: true, force: true });
+}
 
 /* ---------------- Forge's updater API (makeUpdate): the shared cache, failures ---------------- */
 {

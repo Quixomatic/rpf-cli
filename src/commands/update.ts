@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as p from '@clack/prompts';
@@ -38,6 +38,13 @@ import {
     type UpdateJob,
     type UpdateResult,
 } from '@quixomatic/rpf-core/update/update-job.ts';
+import {
+    fetchReleaseNotes,
+    plainItem,
+    shortenItem,
+    type NotesFetch,
+    type ReleaseNotes,
+} from '@quixomatic/rpf-core/update/release-notes.ts';
 import { stopEsbuild } from '@quixomatic/rpf-core/dev/compile.ts';
 import { CliError, EXIT } from '#src/out.ts';
 import type { Ctx, GlobalOptions } from '#src/context.ts';
@@ -82,6 +89,9 @@ export function installSpec(): string {
 
 /** The Forge add-on's npm name (forge-addon.ts has the same; kept here so the two modules don't import each other). */
 const FORGE_ADDON = '@quixomatic/rpf-forge';
+
+/** Where `rpf update` points for the changes it shortens or leaves out. */
+const CHANGELOG_PAGE = 'https://github.com/Quixomatic/rpf-cli/blob/main/CHANGELOG.md';
 
 /**
  * What the update installs for the Forge add-on: the registry's latest too, so rpf and the add-on stay on the same
@@ -335,6 +345,8 @@ export function makeUpdate(fetchImpl: typeof fetch = fetch) {
         },
         /** Forgets the last result once the page showed it. */
         clearResult: (id: string) => clearResult(home, id),
+        /** What an offered version changes, for the offer's card and Settings › About ([] when offline). */
+        releaseNotes: (version: string) => offeredNotes(home, version, fetchImpl),
     };
 }
 
@@ -438,6 +450,70 @@ export async function followUpdate(
     return null;
 }
 
+/* ---------------- What changed ---------------- */
+
+/** How long `rpf update` waits for the release notes; the update goes on without them. */
+const NOTES_WAIT_MS = 3000;
+
+/** The offered version's notes, kept for Forge (one small file, replaced by the next version's). */
+const notesFile = (home: string) => join(home, 'update-notes.json');
+
+/**
+ * The notes of an offered version and the versions before it, read once and then from the rpf home. Notes that miss a
+ * package aren't kept, so the next call tries again.
+ * @param home the rpf home
+ * @param version the offered version
+ * @param fetchImpl fetch (injected in tests)
+ * @returns the notes, [] when offline
+ */
+export async function offeredNotes(home: string, version: string, fetchImpl: NotesFetch): Promise<ReleaseNotes[]> {
+    try {
+        const kept = JSON.parse(readFileSync(notesFile(home), 'utf8'));
+        if (kept?.version === version && Array.isArray(kept.notes)) return kept.notes;
+    } catch {
+        // None yet, or unreadable: read them again.
+    }
+    const { notes, complete } = await fetchReleaseNotes(version, { fetchImpl });
+    if (complete)
+        try {
+            mkdirSync(home, { recursive: true });
+            writeFileSync(notesFile(home), JSON.stringify({ version, notes }) + '\n');
+        } catch {
+            // A read-only home only costs another read.
+        }
+    return notes;
+}
+
+/**
+ * Release notes for the terminal: each version, its parts, and their changes as wrapped bullets.
+ * @param notes the notes, newest first
+ * @param width the terminal's width
+ * @param bold styles a heading
+ * @returns the lines
+ */
+export function notesLines(notes: ReleaseNotes[], width: number, bold: (s: string) => string = (s) => s): string[] {
+    const lines: string[] = [];
+    for (const n of notes) {
+        lines.push('', bold(`${n.version}${n.releasedAt ? ` (${n.releasedAt})` : ''}`));
+        for (const s of n.sections) {
+            if (s.title) lines.push(`  ${s.title}`);
+            for (const item of s.items) {
+                let line = '  -';
+                // Short bullets: the full entries are in the changelogs.
+                for (const word of plainItem(shortenItem(item, 200)).split(' ')) {
+                    if (line.length + word.length + 1 > width && line.trim().length > 1) {
+                        lines.push(line);
+                        line = '   ';
+                    }
+                    line += ` ${word}`;
+                }
+                lines.push(line);
+            }
+        }
+    }
+    return lines;
+}
+
 /** What each helper phase looks like in the terminal. */
 const PHASE_TEXT: Record<string, string> = {
     waiting: 'Waiting for Forge to stop...',
@@ -498,6 +574,10 @@ async function update(ctx: Ctx, o: { check?: boolean; yes?: boolean }): Promise<
     const newer = isNewer(VERSION, latest);
     const running = listRunning(rpforgeHome(), installRoot(process.argv[1] || ''));
     const forge = forgeToHandOff(running);
+    // Bounded, and nothing without a connection to GitHub: the update doesn't depend on it.
+    const changes = newer
+        ? (await fetchReleaseNotes(latest, { fetchImpl: fetch, timeoutMs: NOTES_WAIT_MS, after: VERSION })).notes
+        : [];
     if (!newer || o.check || installer === 'unknown' || !forge)
         ctx.out.result('update', {
             current: VERSION,
@@ -505,12 +585,21 @@ async function update(ctx: Ctx, o: { check?: boolean; yes?: boolean }): Promise<
             updateAvailable: newer,
             installer,
             installCommand: cmd.text,
+            releaseNotes: changes,
         });
     if (!newer) {
         ctx.out.line(`rpf ${VERSION} is the latest version.`);
         return;
     }
     ctx.out.line(`rpf ${latest} is available (you have ${VERSION}).`);
+    if (changes.length) {
+        // A narrow or unknown terminal still gets readable lines; a very wide one no endless ones.
+        const width = Math.min(Math.max(process.stdout.columns || 100, 40), 120);
+        for (const line of notesLines(changes, width, ctx.out.c.bold)) ctx.out.line(line);
+        ctx.out.line('');
+        ctx.out.line(`All changes: ${CHANGELOG_PAGE}`);
+        ctx.out.line('');
+    }
     if (o.check) {
         ctx.out.line(`Update with: ${cmd.text}`);
         return;
