@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.12 (unreleased)
+## 1.0.12 (2026-12-11)
 
 - Lockstep release with the other rpf packages. No changes in this package.
 
