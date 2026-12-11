@@ -191,7 +191,7 @@ export interface HandoffDeps {
     /** Starts the helper detached; returns its pid. */
     start?: (script: string, jobFile: string) => number;
     isAlive?: (pid: number) => boolean;
-    /** Where the helper copy goes (default: the OS temp folder). */
+    /** Where the helper copy goes (default: <home>/update). */
     tmp?: string;
 }
 
@@ -202,8 +202,8 @@ export interface HandoffDeps {
  * @returns the helper's pid
  */
 function startHelper(script: string, jobFile: string): number {
-    // The working folder is the temp root, not the staged copy's folder: Windows can't delete a process's working
-    // folder, and the helper removes its copy when it is done.
+    // The working folder is <home>/update, not the staged copy's folder in it: Windows can't delete a process's
+    // working folder, and the helper removes its copy when it is done.
     const child = spawn(process.execPath, [script, jobFile], {
         cwd: dirname(dirname(script)),
         detached: true,
@@ -253,7 +253,7 @@ export function startUpdate(
         others: listRunning(home, root, d.isAlive ?? alive).filter((r) => r.pid !== o.waitPid),
     });
     const jobFile = writeJob(job);
-    const script = stageHelper(d.helper ?? helperScript(), job.id, d.tmp);
+    const script = stageHelper(d.helper ?? helperScript(), job.id, d.tmp ?? dirname(jobFile));
     const helperPid = (d.start ?? startHelper)(script, jobFile);
     return { job, helperPid };
 }
@@ -538,7 +538,11 @@ async function update(ctx: Ctx, o: { check?: boolean; yes?: boolean }): Promise<
     if (warning) ctx.out.info(ctx.out.c.yellow(`Warning: ${warning}`));
     ctx.out.info(`Running: ${cmd.text}`);
     // shell: true so Windows finds npm.cmd / pnpm.cmd; the arguments are fixed strings, never user input.
-    const r = spawnSync(cmd.cmd, cmd.args, { stdio: ctx.opts.json ? 'ignore' : 'inherit', shell: true });
+    const r = spawnSync(cmd.cmd, cmd.args, {
+        stdio: ctx.opts.json ? 'ignore' : 'inherit',
+        shell: true,
+        windowsHide: true,
+    });
     if (r.status !== 0)
         throw new CliError(EXIT.failed, 'update_failed', `The install command failed (exit ${r.status}): ${cmd.text}`);
     ctx.out.line(`Updated to rpf ${latest}.`);

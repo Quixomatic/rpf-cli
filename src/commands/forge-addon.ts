@@ -141,6 +141,7 @@ export async function requireForge(interactive: boolean, auto = false): Promise<
     const r = spawnSync(cmd.cmd, cmd.args, {
         stdio: ['ignore', process.stderr, process.stderr],
         shell: process.platform === 'win32',
+        windowsHide: true,
     });
     const after = r.status === 0 ? findForge() : null;
     if (!after)

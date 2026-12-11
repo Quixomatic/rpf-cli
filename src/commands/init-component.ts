@@ -397,7 +397,7 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
         files.push('README.md');
     }
     if (o.git !== false) {
-        const g = spawnSync('git', ['init', '-q'], { cwd: folder, encoding: 'utf8' });
+        const g = spawnSync('git', ['init', '-q'], { cwd: folder, encoding: 'utf8', windowsHide: true });
         if (g.status === 0) files.push('.git/');
         else ctx.out.info(k.yellow('warn ') + 'git init failed: ' + String(g.stderr || g.error || '').trim());
     }

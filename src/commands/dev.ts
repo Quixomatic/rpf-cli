@@ -58,6 +58,7 @@ function linkedDevHost(): string {
 function openBrowser(url: string): void {
     const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
     const args = process.platform === 'win32' ? ['/c', 'start', '""', url.replace(/&/g, '^&')] : [url];
+    // visible-window: opens the user's browser.
     spawn(cmd, args, { stdio: 'ignore', detached: true }).unref();
 }
 

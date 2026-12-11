@@ -135,9 +135,17 @@ function fakes(o: {
     ok('activeUpdate: a dead helper is not running', activeUpdate(home, () => false) === null);
     writeFileSync(job.files.result, JSON.stringify({ id: 'j', phase: 'done', helperPid: 55 }));
     ok('activeUpdate: a done job is not running', activeUpdate(home, () => true) === null);
+    // What a killed helper left behind goes; other files in <home>/update stay.
+    mkdirSync(join(TMP, 'stage', 'rpf-update-old'), { recursive: true });
+    writeFileSync(join(TMP, 'stage', 'rpf-update-old', 'update-helper.mjs'), '');
+    writeFileSync(join(TMP, 'stage', 'update.log'), 'kept');
     const staged = stageHelper(helperScript(), 'abc', join(TMP, 'stage'));
     ok(
-        'stageHelper: copied into its own temp folder as .mjs',
+        'stageHelper: earlier copies removed, other files kept',
+        !existsSync(join(TMP, 'stage', 'rpf-update-old')) && existsSync(join(TMP, 'stage', 'update.log'))
+    );
+    ok(
+        'stageHelper: copied into its own folder as .mjs',
         staged === join(TMP, 'stage', 'rpf-update-abc', 'update-helper.mjs') &&
             readFileSync(staged, 'utf8') === readFileSync(helperScript(), 'utf8')
     );
@@ -164,7 +172,6 @@ function fakes(o: {
         home,
         root,
         installer: 'npm' as const,
-        tmp: join(TMP, 'stage2'),
         isAlive: (pid: number) => pid === 1000 || pid === 2000,
         start: (script: string, jobFile: string) => {
             started.push([script, jobFile]);
@@ -202,8 +209,8 @@ function fakes(o: {
     );
     ok('startUpdate: the relaunch kept', job.relaunch?.port === 5555 && job.relaunch.cwd === TMP);
     ok(
-        'startUpdate: the helper runs from a staged copy outside the install, with the job file',
-        started[0]![0] === join(TMP, 'stage2', `rpf-update-${job.id}`, 'update-helper.mjs') &&
+        'startUpdate: the helper runs from a staged copy in <home>/update, outside the install, with the job file',
+        started[0]![0] === join(home, 'update', `rpf-update-${job.id}`, 'update-helper.mjs') &&
             !started[0]![0]!.startsWith(root) &&
             started[0]![1] === job.files.job &&
             existsSync(job.files.job)
@@ -316,6 +323,26 @@ function fakes(o: {
 }
 
 /* ---------------- Helper pieces ---------------- */
+{
+    /** Runs the helper's renameRetry against a rename that fails `times` times. */
+    const tries = (times: number, code: string, platform: string) => {
+        let calls = 0;
+        let threw = '';
+        const rename = () => {
+            if (calls++ < times) throw Object.assign(new Error(code), { code });
+        };
+        try {
+            helper.renameRetry('a', 'b', { rename, sleep: () => {}, platform });
+        } catch (e) {
+            threw = (e as Error).message;
+        }
+        return `${calls} ${threw}`.trim();
+    };
+    ok('renameRetry: waits out a short lock', tries(3, 'EBUSY', 'win32') === '4', tries(3, 'EBUSY', 'win32'));
+    ok('renameRetry: gives up after 10 tries', tries(99, 'EPERM', 'win32') === '10 EPERM');
+    ok('renameRetry: other errors and platforms fail at once', tries(9, 'ENOENT', 'win32') === '1 ENOENT');
+    ok('renameRetry: no retry off Windows', tries(9, 'EPERM', 'linux') === '1 EPERM');
+}
 ok(
     'npmLogPath: found',
     helper.npmLogPath('x\nnpm error A complete log of this run can be found in: /tmp/a b.log\n') === '/tmp/a b.log'
@@ -505,9 +532,9 @@ ok(
             others: [],
         });
         writeJob(job);
-        const script = stageHelper(helperScript(), job.id, join(TMP, 'stage-real'));
+        const script = stageHelper(helperScript(), job.id, join(home, 'update'));
         const h = spawn('node', [script, job.files.job], {
-            cwd: join(TMP, 'stage-real'),
+            cwd: join(home, 'update'),
             detached: true,
             stdio: 'ignore',
             windowsHide: true,
@@ -544,10 +571,11 @@ ok(
             forgeLog.includes(`fake forge up on ${port}`),
             forgeLog
         );
-        ok(
-            'real run: the staged helper removed its own temp folder',
-            !existsSync(join(TMP, 'stage-real', `rpf-update-${job.id}`))
-        );
+        // It removes its copy right after writing the result.
+        const copy = join(home, 'update', `rpf-update-${job.id}`);
+        for (const end = Date.now() + 5000; existsSync(copy) && Date.now() < end; )
+            await new Promise((r) => setTimeout(r, 50));
+        ok('real run: the staged helper removed its own folder', !existsSync(copy));
         // The stand-in Forge exits by itself after 4 s; wait so the temp folder can go.
         if (res?.relaunchPid) {
             const end = Date.now() + 8000;

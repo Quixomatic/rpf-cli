@@ -5,7 +5,7 @@
  *
  *   node update-helper.mjs <job.json>
  *
- * Forge copies this file to a temp folder, starts it detached and exits. The helper then waits for Forge's pid to be
+ * Forge copies this file to its own folder in <home>/update, starts it detached and exits. The helper then waits for Forge's pid to be
  * gone, names the other rpf processes still running from the same install (it never stops a process it didn't
  * start), runs the installer, sweeps npm's leftover `.rpf-*` folders, and starts `rpf forge` again on the same port,
  * detached, with its output in <home>/update/forge.log. When the install fails it still starts Forge (the old
@@ -169,6 +169,28 @@ export function sweepLeftovers(root) {
 }
 
 /**
+ * Renames a file, trying again for up to 0.7 s while Windows reports it as locked. rpf-core's renameRetry
+ * (fs-replace.ts) written out here, since this script can't import anything from rpf.
+ * @param {string} from
+ * @param {string} to
+ * @param {{ rename?: (from: string, to: string) => void; sleep?: (ms: number) => void; platform?: string }} [o] overrides for tests
+ */
+export function renameRetry(from, to, o = {}) {
+    const rename = o.rename ?? renameSync;
+    const sleep = o.sleep ?? ((ms) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms));
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return rename(from, to);
+        } catch (e) {
+            const code = /** @type {NodeJS.ErrnoException} */ (e)?.code || '';
+            const locked = (o.platform ?? process.platform) === 'win32' && /^(EPERM|EBUSY|EACCES)$/.test(code);
+            if (!locked || attempt >= 10) throw e;
+            sleep(Math.min(attempt * 20, 100));
+        }
+    }
+}
+
+/**
  * Writes a JSON file atomically, so the relaunched Forge never reads half a result.
  * @param {string} file
  * @param {unknown} value
@@ -177,7 +199,7 @@ function writeJsonAtomic(file, value) {
     mkdirSync(dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n');
-    renameSync(tmp, file);
+    renameRetry(tmp, file);
 }
 
 /**
@@ -393,7 +415,7 @@ async function realWaitForPort(port, ms) {
 
 /**
  * The helper run from the command line: reads the job, runs it with the real process, file and network functions,
- * then removes its own temp copy.
+ * then removes its own copy.
  * @param {string} jobFile
  */
 export async function main(jobFile) {
@@ -422,9 +444,15 @@ export async function main(jobFile) {
         platform: process.platform,
         pid: process.pid,
     });
-    // The staged copy's folder (rpf-update-<id> in the temp folder); a script file isn't locked while it runs.
+    // The staged copy's folder (rpf-update-<id> in <home>/update); a script file isn't locked while it runs.
     const here = dirname(fileURLToPath(import.meta.url));
-    if (basename(here).startsWith('rpf-update-')) rmSync(here, { recursive: true, force: true });
+    if (!basename(here).startsWith('rpf-update-')) return;
+    try {
+        rmSync(here, { recursive: true, force: true, maxRetries: 5 });
+    } catch (e) {
+        // The update itself is done and recorded; the next one removes this copy (stageHelper).
+        log(`couldn't remove ${here}: ${/** @type {Error} */ (e).message}`);
+    }
 }
 
 /**

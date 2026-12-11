@@ -129,7 +129,7 @@ export async function doctor(ctx: Ctx, o: { quick?: boolean }): Promise<void> {
     }
     const skills = skillsHealth(ctx.opts.dir);
     if (skills) add({ id: 'skills', ...skills });
-    const git = spawnSync('git', ['--version'], { encoding: 'utf8' });
+    const git = spawnSync('git', ['--version'], { encoding: 'utf8', windowsHide: true });
     add(
         git.status === 0
             ? { id: 'git', level: 'ok', message: String(git.stdout).trim() }

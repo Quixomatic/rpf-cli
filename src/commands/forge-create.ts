@@ -152,7 +152,7 @@ async function pullInto(
     }
     if (o.extras.git) {
         step('git init');
-        const g = spawnSync('git', ['init', '-q'], { cwd: o.folder, encoding: 'utf8' });
+        const g = spawnSync('git', ['init', '-q'], { cwd: o.folder, encoding: 'utf8', windowsHide: true });
         if (g.status === 0) files.push('.git/');
         else step(`git init failed: ${String(g.stderr || g.error || '').trim()}`);
     }

@@ -5,6 +5,12 @@
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
 ## 1.0.11 (unreleased)
+- A short Windows lock on the credentials file no longer signs you out, and being offline doesn't either (rpf-core).
+- `rpf update` from Forge: the update helper runs from its own folder in `~/.rpforge/update` instead of the temp
+  folder, waits out a locked result file, and clears copies an interrupted update left behind.
+- No console windows flash on Windows when rpf runs git, npm or tsc in the background. `test/child-process.ts` checks
+  every child process start.
+- `rpf types` keeps the old `.forge/deps` copies when the new ones can't be put in place (rpf-core).
 
 ## 1.0.10 (2026-12-09)
 - `rpf preview --snapshot`: the page as text lines with refs and hints (rpf-core's ref snapshot, the whole page
