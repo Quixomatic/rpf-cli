@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.11 (unreleased)
+## 1.0.11 (2026-12-11)
 - A short Windows lock on the credentials file no longer signs you out, and being offline doesn't either (rpf-core).
 - `rpf update` from Forge: the update helper runs from its own folder in `~/.rpforge/update` instead of the temp
   folder, waits out a locked result file, and clears copies an interrupted update left behind.
