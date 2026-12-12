@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.13 (unreleased)
+## 1.0.13 (2026-12-12)
 
 - **Portals in global applications and plain Global.** `rpf init` and `rpf init --component` list applications by
   id with their label and kind badge ("HR Portal · Global app", "Global (no application)"), never a bare `global`.
