@@ -79,6 +79,21 @@ const sets = [
     { id: 'a'.repeat(32), name: 'Default', isDefault: true, createdBy: 'admin', remembered: false },
     { id: 'b'.repeat(32), name: 'HR work', isDefault: false, createdBy: 'dev', remembered: true },
 ];
+/** Two global applications (both scope `global`), plain Global, and two rows sharing one scope name. */
+const GA = '8d9f7aed18864795ab9cbc12c4e6de04';
+const GB = '7e0a5c29ad6945f2a02b738aad5ca0fb';
+const globalRows = [
+    { id: GA, scope: 'global', name: 'HR Global', version: '1.0.0' },
+    { id: GB, scope: 'global', name: 'Spike B', version: '1.0.0' },
+    { id: 'global', scope: 'global', name: 'Global', kind: 'global', label: 'Global (no application)' },
+    { id: '1a'.repeat(16), scope: 'x_dup', name: 'Dup one' },
+    { id: '2b'.repeat(16), scope: 'x_dup', name: 'Dup two' },
+];
+/** A global application's sets: no Default of its own, the instance may still list Global Default. */
+const globalSets = [
+    { id: '3'.repeat(32), name: 'Default', isDefault: true, writable: false, createdBy: 'admin', remembered: true },
+    { id: '4'.repeat(32), name: 'HR Global work', isDefault: false, createdBy: 'dev', remembered: false },
+];
 const respond = (data: unknown) => Response.json({ result: { data } });
 const server = Bun.serve({
     hostname: '127.0.0.1',
@@ -114,9 +129,15 @@ const server = Bun.serve({
                         reactPortal: false,
                     },
                     { id: 'd'.repeat(32), scope: 'x_312987_portal', name: 'React Portal', reactPortal: true },
+                    ...globalRows,
                 ],
             });
-        if (path === '/update-sets') return respond({ app: { scope: 'x_hr' }, sets: noSets ? [] : sets });
+        if (path === '/update-sets') {
+            const app = u.searchParams.get('app');
+            if (app === GA || app === GB || app === 'global')
+                return respond({ app: { id: app, scope: 'global' }, sets: globalSets });
+            return respond({ app: { scope: 'x_hr' }, sets: noSets ? [] : sets });
+        }
         if (path === '/portals/slug-available') {
             const slug = u.searchParams.get('slug');
             return respond(
@@ -230,6 +251,16 @@ const server = Bun.serve({
                         warnings: [],
                         hash: 'abc123',
                     },
+                    ...(b.app === GA
+                        ? {
+                              dependency: {
+                                  action: 'create',
+                                  appId: GA,
+                                  appLabel: 'HR Global · Global app',
+                                  minVersion: '1.95.0',
+                              },
+                          }
+                        : {}),
                     result: b.dryRun ? undefined : { id: '1'.repeat(32), slug: b.slug, active: false },
                 });
         }
@@ -408,6 +439,66 @@ try {
     ok('instance before the handshake → exit 4', r.code === 4, r);
     legacy = false;
 
+    /* ---- global applications, plain Global, shared scope names ---- */
+    const G = ['init', '--json', '--no-interactive', '--name', 'HR Global Portal', '--no-pull'];
+    r = await cli(G.concat(['--app', 'x_dup', '--update-set', 'HR work']));
+    ok(
+        'a scope name two apps share → exit 2 listing both by id',
+        r.code === 2 && r.out.includes('1a'.repeat(16)) && r.out.includes('Dup two'),
+        r
+    );
+    r = await cli(G.concat(['--app', GA, '--update-set', 'HR Global work']));
+    ok('global app without --namespace → exit 2 naming it', r.code === 2 && /--namespace/.test(r.out), r);
+    r = await cli(G.concat(['--app', 'global', '--namespace', 'sn', '--update-set', 'HR Global work']));
+    ok('a restricted namespace → exit 2', r.code === 2 && /reserved/.test(r.out), r);
+    r = await cli(G.concat(['--app', GA, '--namespace', 'x_hr', '--update-set', 'HR Global work']));
+    ok("another app's scope as the namespace → exit 2", r.code === 2 && /scope name of HR/.test(r.out), r);
+    r = await cli(G.concat(['--app', GA, '--namespace', 'hr-global', '--update-set', 'Default']));
+    ok('a Default set of a global app → exit 2', r.code === 2 && /Default update set/.test(r.out), r);
+    posts.length = 0;
+    r = await cli(G.concat(['--app', GA, '--namespace', 'hr-global', '--update-set', 'HR Global work']));
+    const gSent = posts.find((x) => x.path === '/write/create_portal')?.body;
+    const gDry = json(r.out);
+    ok(
+        'global app dry run: app by sys_id, its named set, the planned dependency',
+        r.code === 0 &&
+            gSent?.app === GA &&
+            gSent.updateSet === '4'.repeat(32) &&
+            gDry?.plan?.dependency?.action === 'create' &&
+            gDry.answers.namespace === 'hr-global',
+        { r, gSent }
+    );
+    r = await cli([
+        'init',
+        '--no-interactive',
+        '--name',
+        'HR Global Portal',
+        '--no-pull',
+        '--app',
+        GA,
+        '--namespace',
+        'hr-global',
+        '--update-set',
+        'HR Global work',
+    ]);
+    ok(
+        'global app dry run (text): label, namespace and dependency lines',
+        r.code === 0 &&
+            /HR Global · Global app/.test(r.out) &&
+            /namespace hr-global/.test(r.out) &&
+            /dependency HR Global · Global app gets a dependency on React Portal 1\.95\.0/.test(r.out),
+        r
+    );
+    posts.length = 0;
+    r = await cli(G.concat(['--app', 'global', '--namespace', 'hr', '--update-set', 'HR Global work']));
+    ok(
+        'plain Global: app global, no dependency planned',
+        r.code === 0 &&
+            posts.find((x) => x.path === '/write/create_portal')?.body.app === 'global' &&
+            !json(r.out)?.plan?.dependency,
+        r
+    );
+
     /* ---- new component ---- */
     const ws = join(HOME, 'ws');
     mkdirSync(ws, { recursive: true });
@@ -520,6 +611,47 @@ try {
     ok('init --component: no portal.mjs', !existsSync(join(cwDir, 'portal.mjs')));
     r = await cli([...CW, '--app', 'x_hr', '--update-set', 'HR work', '--out', cwDir]);
     ok('init --component into a non-empty folder → exit 2', r.code === 2, r);
+    /* ---- global applications and plain Global ---- */
+    r = await cli([...CW, '--app', GB, '--update-set', 'HR Global work', '--out', join(HOME, 'gb-components')]);
+    ok(
+        'init --component in a global app without --namespace → exit 2 naming it',
+        r.code === 2 && /--namespace/.test(r.out),
+        r
+    );
+    r = await cli([
+        ...CW,
+        '--app',
+        GB,
+        '--namespace',
+        'spike-b',
+        '--update-set',
+        'Default',
+        '--out',
+        join(HOME, 'gb-components'),
+    ]);
+    ok('init --component: a Default set of a global app → exit 2', r.code === 2 && /Default update set/.test(r.out), r);
+    r = await cli([
+        ...CW,
+        '--app',
+        GB,
+        '--namespace',
+        'spike-b',
+        '--update-set',
+        'HR Global work',
+        '--out',
+        join(HOME, 'gb-components'),
+        '--dry-run',
+    ]);
+    const gbDry = json(r.out);
+    ok(
+        'init --component in a global app: by id, label, namespace in the plan',
+        r.code === 0 &&
+            gbDry?.app?.id === GB &&
+            gbDry.app.label === 'Spike B · Global app' &&
+            gbDry.plan.some((l: string) => /Spike B · Global app.*namespace spike-b/.test(l)),
+        r
+    );
+
     r = await cli(['pull', '--component', 'Nope', '--json', '--no-interactive'], cwDir);
     ok('pull --component: a bad id → exit 2', r.code === 2, r);
     r = await cli(['new', 'component', 'x_hr/third', '--json'], cwDir);

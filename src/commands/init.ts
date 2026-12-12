@@ -34,6 +34,8 @@ import { prettierConfigFor } from './workspace.ts';
 import { nearestProject, syncSkills } from './skills.ts';
 import { initComponent } from './init-component.ts';
 import { cliText, rel, renderPull } from '#src/render.ts';
+import { dependencyLine, isGlobalKind, plannedDependency, portalAppRef } from '@quixomatic/rpf-core/apps.ts';
+import { appLine, authoringApps, namedSet, pickApp, pickNamespace, setChoices } from './app-pick.ts';
 
 /**
  * `rpforge init`: the onboarding wizard. Asks the questions of Studio's New portal wizard plus the owning application
@@ -62,6 +64,7 @@ export interface InitOptions {
     saveAnswers?: string;
     answersSchema?: boolean;
     app?: string;
+    namespace?: string;
     updateSet?: string;
     newUpdateSet?: string | boolean;
     name?: string;
@@ -140,6 +143,7 @@ function menuRef(v: string, flag: string, rename: boolean): [string, string, str
 export function flagAnswers(o: InitOptions, given: (name: string) => boolean): InitAnswers {
     const a: InitAnswers = {};
     if (o.app) a.app = o.app;
+    if (o.namespace) a.namespace = o.namespace;
     if (o.newUpdateSet !== undefined && o.newUpdateSet !== false)
         a.updateSet = { create: typeof o.newUpdateSet === 'string' ? o.newUpdateSet : '' };
     else if (o.updateSet) a.updateSet = o.updateSet;
@@ -403,41 +407,19 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
 
     /* ---- 2. application ---- */
     const lists: Lists = { apps: [], sets: [], portals: [] };
-    lists.apps = (
-        (await step(ctx, 'Reading your applications', () => client.get('/apps', { list: 'authoring' }))) as any
-    ).apps;
+    lists.apps = authoringApps(
+        ((await step(ctx, 'Reading your applications', () => client.get('/apps', { list: 'authoring' }))) as any).apps
+    );
     if (!lists.apps.length)
-        throw new CliError(
-            EXIT.failed,
-            'no_apps',
-            `${status.user} can't author in any scoped application on ${instance}`
-        );
-    if (!a.app) {
-        const current = lists.apps.find((x) => x.current && !x.reactPortal);
-        a.app = answered(
-            await p.autocomplete({
-                message: 'Which application owns the portal?',
-                options: lists.apps.map((x) => ({
-                    value: x.scope,
-                    label: `${x.name} (${x.scope})`,
-                    hint: x.reactPortal
-                        ? 'React Portal itself (its records belong to React Portal)'
-                        : x.current
-                          ? 'current'
-                          : x.version,
-                })),
-                initialValue: current ? current.scope : undefined,
-                maxItems: 12,
-            })
-        ) as string;
-    }
-    const app = lists.apps.find((x) => x.scope === a.app || x.id === a.app);
-    if (!app)
-        throw usage(
-            `--app ${a.app}: not an application you can author in on ${instance} (${lists.apps.map((x) => x.scope).join(', ')})`
-        );
-    a.app = app.scope;
-    if (app.reactPortal)
+        throw new CliError(EXIT.failed, 'no_apps', `${status.user} can't author in any application on ${instance}`);
+    const app = await pickApp(client, lists.apps, a.app || '', {
+        message: 'Which application owns the portal?',
+        reactPortalHint: 'React Portal itself (its records belong to React Portal)',
+    });
+    // By id for a global application (its scope name `global` is shared), by scope name otherwise (portalAppRef).
+    a.app = portalAppRef(app);
+    a.namespace = (await pickNamespace(ctx, app, lists.apps, a.namespace)) || undefined;
+    if (app.kind === 'react-portal')
         ctx.out.info(
             k.yellow('note ') +
                 'React Portal itself owns the portal: its records belong to React Portal (reconcile your edits after upgrades)'
@@ -445,14 +427,16 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
 
     /* ---- 3. update set ---- */
     lists.sets = (
-        (await step(ctx, `Reading ${app.scope}'s update sets`, () =>
+        (await step(ctx, `Reading ${app.label}'s update sets`, () =>
             client.get('/update-sets', { app: app.id })
         )) as any
     ).sets;
     let pendingNewSet = false;
     if (!a.updateSet) {
-        const pick = lists.sets.find((s) => s.remembered) || lists.sets.find((s) => s.isDefault) || lists.sets[0];
-        const options = lists.sets.map((s) => ({
+        // Both Global kinds: Default sets are never offered and nothing is pre-selected but the user's own set.
+        const choice = setChoices(lists.sets, app);
+        const pick = choice.initial || (isGlobalKind(app) ? '' : (choice.sets[0] || {}).id);
+        const options = choice.sets.map((s) => ({
             value: s.id,
             label: s.name,
             hint: [s.isDefault ? 'default' : '', s.remembered ? 'yours' : '', s.createdBy].filter(Boolean).join(', '),
@@ -462,13 +446,13 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
             throw new CliError(
                 EXIT.failed,
                 'no_update_set',
-                `${app.scope} has no in-progress update set (create one first)`
+                `${app.label} has no ${isGlobalKind(app) ? 'named ' : ''}in-progress update set (create one first)`
             );
         const v = answered(
             await p.select({
                 message: 'Which update set captures the portal?',
                 options,
-                initialValue: pick ? pick.id : undefined,
+                initialValue: pick || undefined,
             })
         ) as string;
         if (v === '__new__') pendingNewSet = true;
@@ -538,19 +522,14 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
     let setRef = '';
     let setName = '';
     if (typeof a.updateSet === 'string') {
-        const want = a.updateSet;
-        const hits = lists.sets.filter((s) => s.id === want || s.name === want);
-        if (hits.length !== 1)
-            throw usage(
-                `--update-set ${want}: ${hits.length ? 'several' : 'no'} in-progress sets of ${app.scope} match (${lists.sets.map((s) => `"${s.name}"`).join(', ') || 'none'})`
-            );
-        setRef = hits[0].id;
-        setName = hits[0].name;
-        a.updateSet = hits[0].name;
+        const hit = namedSet(lists.sets, app, a.updateSet);
+        setRef = hit.id;
+        setName = hit.name;
+        a.updateSet = hit.name;
     } else if (a.updateSet) {
         setName = a.updateSet.create;
         if (lists.sets.some((s) => s.name === setName))
-            throw usage(`${app.scope} already has an in-progress update set "${setName}": pick it with --update-set`);
+            throw usage(`${app.label} already has an in-progress update set "${setName}": pick it with --update-set`);
     }
 
     /* ---- 5. start from ---- */
@@ -1062,8 +1041,11 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
         ctx.out.line('');
         ctx.out.line(k.bold(cliText(plan.summary || `Create ${slug}`)));
         ctx.out.line(
-            `  ${k.dim('application')} ${app.name} (${app.scope})   ${k.dim('update set')} "${setName}"${setRef ? '' : k.yellow(' (new)')}`
+            `  ${k.dim('application')} ${appLine(app)}   ${k.dim('update set')} "${setName}"${setRef ? '' : k.yellow(' (new)')}`
         );
+        if (a.namespace) ctx.out.line(`  ${k.dim('namespace')} ${a.namespace}`);
+        const dep = plannedDependency(plan);
+        if (dep) ctx.out.line(`  ${k.cyan('dependency')} ${cliText(dependencyLine(dep))}`);
         for (const w of plan.warnings || []) ctx.out.line(`  ${k.yellow('!')} ${cliText(w)}`);
         for (const [t, n] of groupCounts(plan.creates || [])) ctx.out.line(`  ${k.green('+')} ${t} ${n}`);
         for (const u of plan.updates || []) ctx.out.line(`  ${k.cyan('~')} ${u.display}`);
@@ -1153,6 +1135,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
                     out: folder,
                     updateSet: setRef,
                     mode: 'fresh',
+                    namespace: a.namespace,
                     // The editor types come with the pull (rpf-core workspace/types.ts); this extra: tsconfig.json.
                     tsconfig: extras.tsconfig,
                 })
@@ -1173,7 +1156,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
             if (extras.readme) {
                 writeFileSync(
                     join(folder, 'README.md'),
-                    `# ${a.name}\n\nA React Portal workspace for the portal \`${slug}\` (application ${app.scope}, update set "${setName}") on ${instance}.\n\n` +
+                    `# ${a.name}\n\nA React Portal workspace for the portal \`${slug}\` (application ${appLine(app)}, update set "${setName}") on ${instance}.\n\n` +
                         '```bash\nrpforge status    # what changed, here and on the instance\nrpforge check     # format, lint, compile, the push dry run\nrpforge push      # dry run, then the confirmed push\n```\n\n' +
                         'The portal is a draft: publish it in Studio (Portals) when it is ready.\n'
                 );
@@ -1213,7 +1196,7 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
         ctx.out.line(
             k.green(`Created ${slug} ("${a.name}") as a draft`) + (created.replayed ? k.dim(' (replayed)') : '')
         );
-        if (createdSet) ctx.out.line(`  update set "${createdSet.name}" created in ${app.scope}`);
+        if (createdSet) ctx.out.line(`  update set "${createdSet.name}" created in ${app.label}`);
         if (preview && preview.studioUrl) ctx.out.line(`  Studio: ${preview.studioUrl}`);
         if (created.session) ctx.out.line(k.dim(`  session: ${created.session}`));
         if (pulled) {
@@ -1263,8 +1246,18 @@ export function registerInit(program: Command, run: Run): void {
         .option('--answers <file>', 'take the answers from a JSON file (rpforge init --answers-schema)')
         .option('--save-answers <file>', 'write the answers to a JSON file (before the create)')
         .option('--answers-schema', 'print the JSON schema of the answers file')
-        .option('--app <scope>', 'the owning application (scope name or sys_id)')
-        .option('--update-set <name>', 'an in-progress update set of that application (name or sys_id)')
+        .option(
+            '--app <app>',
+            'the owning application: its sys_id, "global" for plain Global, or a scope name only one app has (global applications all share the scope name "global": use the sys_id)'
+        )
+        .option(
+            '--namespace <ns>',
+            'the component namespace of the workspace (required for global applications and plain Global; default: the scope name)'
+        )
+        .option(
+            '--update-set <name>',
+            'an in-progress update set of that application (name or sys_id; global applications and plain Global need a named one, never a Default set)'
+        )
         .option('--new-update-set [name]', 'create a new update set (default name "<Portal name> (React Portal)")')
         .option('--name <name>', 'the portal name')
         .option('--slug <slug>', 'the portal slug (default: from the name)')
@@ -1319,6 +1312,7 @@ export function registerInit(program: Command, run: Run): void {
             // The program's hidden global --kind (a one-off sign-in kind) shares the name: read whichever caught it.
             return initComponent(ctx, {
                 app: o.app,
+                namespace: o.namespace,
                 updateSet: o.updateSet,
                 newUpdateSet: o.newUpdateSet,
                 pull: o.pull,

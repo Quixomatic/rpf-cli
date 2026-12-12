@@ -6,6 +6,7 @@ import { Option, type Command } from 'commander';
 import { CredentialStore, rpforgeHome } from '@quixomatic/rpf-core/profiles/store.ts';
 import { findWorkspace } from '@quixomatic/rpf-core/profiles/profiles.ts';
 import { instanceKey, isComponentManifest, readManifest } from '@quixomatic/rpf-core/workspace/manifest.ts';
+import { appLabel } from '@quixomatic/rpf-core/apps.ts';
 import { readGuide } from '@quixomatic/rpf-core/guides.ts';
 import { orient, renderOrientation } from '@quixomatic/rpf-core/orient.ts';
 import { planContext } from '@quixomatic/rpf-core/plans-check.ts';
@@ -101,6 +102,8 @@ export function makeForgeCore() {
                 portal: first?.portal?.slug,
                 scope: first?.app?.scope,
                 appName: first?.app?.name,
+                appId: first?.app?.id,
+                appLabel: first?.app ? appLabel(first.app) : undefined,
                 updateSet: first?.updateSet?.name,
                 instance: first?.url,
                 instances: states.map((s) => s.url),

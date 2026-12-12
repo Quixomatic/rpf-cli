@@ -6,6 +6,7 @@ import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
 import { configureWorkspace, MANIFEST } from '@quixomatic/rpf-core/workspace/layout.ts';
 import { instanceKey, isComponentManifest, readManifest } from '@quixomatic/rpf-core/workspace/manifest.ts';
 import { COMPONENT_ID_RE } from '@quixomatic/rpf-core/create/component-id.ts';
+import { workspaceNamespace } from '@quixomatic/rpf-core/create/scaffold.ts';
 import { pull as enginePull } from '@quixomatic/rpf-core/workspace/pull.ts';
 import { status as engineStatus } from '@quixomatic/rpf-core/workspace/status.ts';
 import { behind as engineBehind } from '@quixomatic/rpf-core/workspace/behind.ts';
@@ -642,8 +643,9 @@ export async function pushCmd(ctx: Ctx, o: PushOptions): Promise<void> {
     requireTracked(ws, c);
     configure(dirname(ws), ws);
     const inst = readManifest(ws)!.instances[c.key];
-    // What a force push types back: the portal slug, or the app scope of a component workspace.
-    const slug = inst.portal.slug || inst.app.scope;
+    // What a force push types back: the portal slug, or a component workspace's namespace (its app scope by default;
+    // global applications share the scope name `global`, so theirs is the namespace recorded at init).
+    const slug = inst.portal.slug || workspaceNamespace(ws) || inst.app.scope;
     const force = !!o.force;
     const common = { workspace: ws, force, removeFiles: list(o.removeFiles), reprocess: !!o.reprocess };
     const forced = c.r.config.forceDryRun;

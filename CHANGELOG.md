@@ -4,6 +4,24 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
+## 1.0.13 (unreleased)
+
+- **Portals in global applications and plain Global.** `rpf init` and `rpf init --component` list applications by
+  id with their label and kind badge ("HR Portal · Global app", "Global (no application)"), never a bare `global`.
+  `--app` takes a sys_id, `global` for plain Global, or a scope name only one app has; a shared name is a usage error
+  listing the candidates. A switched-off kind is explained with the instance's reason.
+- `--namespace <ns>` (new): the workspace's component namespace, asked for both Global kinds (suggested from the app
+  name; none for plain Global) and recorded in `forge.workspace.json`. Non-interactive runs without it are a usage
+  error for those kinds; React Portal's reserved namespaces and another app's scope name are refused.
+- Update sets: for both Global kinds the pickers hide Default sets and never pre-select one, and `--update-set`
+  naming a Default set is a usage error. `rpf seed` follows the same rules and writes a global application's sys_id
+  into portal.mjs.
+- Dry runs show the planned dependency on React Portal: `rpf init` and `rpf seed` plans, and `rpf push` / `rpf check`
+  push plans (`dependency: … gets a dependency on React Portal 1.x.y`).
+- `rpf new component <key>` takes the workspace's namespace; the force-push confirmation of a component workspace is
+  its namespace. Forge's new-project wizard engine (forge-create) resolves the app by id, refuses a Default set of a
+  Global kind, requires and records the namespace, and returns the app's kind and label with the plan.
+
 ## 1.0.12 (2026-12-11)
 
 - Lockstep release with the other rpf packages. No changes in this package.

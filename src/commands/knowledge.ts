@@ -5,6 +5,7 @@ import {
     copyExample,
     resolveNewComponentId,
     workspaceAppScope,
+    workspaceNamespace,
     workspaceReactPortal,
 } from '@quixomatic/rpf-core/create/scaffold.ts';
 import { exampleCompat, findExample, listExamples, readExampleFile } from '@quixomatic/rpf-core/examples.ts';
@@ -138,7 +139,7 @@ async function examplesCopy(ctx: Ctx, id: string, o: { as?: string; ns?: string 
     const scope = workspaceAppScope(ws);
     let as = o.as;
     if (as) {
-        const r = resolveNewComponentId(as, scope);
+        const r = resolveNewComponentId(as, scope, workspaceNamespace(ws));
         if (r.problem) throw usage(`--as ${r.problem}`);
         as = r.uid;
     }

@@ -1,5 +1,6 @@
 import { relative } from 'node:path';
 import type { Out } from './out.ts';
+import { dependencyLine, plannedDependency } from '@quixomatic/rpf-core/apps.ts';
 
 /**
  * Human output for the workspace commands. Only the presentation is the CLI's own: every value printed comes from
@@ -382,6 +383,9 @@ export function renderPlan(out: Out, r: any): void {
     for (const s of r.instanceChangesLeftAlone || []) out.line(c.dim(`  left alone (instance change): ${s.id}`));
     for (const p of r.problems || []) out.line(c.red(`  problem: ${cliText(p)}`));
     if (r.pending) out.line(c.yellow(`  finishes an interrupted push: ${JSON.stringify(r.pending)}`));
+    // The dependency on React Portal the instance plans for the owning app (scoped and global applications).
+    const dep = plannedDependency(r);
+    if (dep && dep.action !== 'none') out.line(c.cyan(`  dependency: ${cliText(dependencyLine(dep))}`));
 }
 
 /**

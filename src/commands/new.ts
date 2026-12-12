@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
 import {
-    defaultNamespaceFor,
     keyFromName,
     keyProblem,
     namespaceProblem,
@@ -14,6 +13,7 @@ import {
     resolveNewComponentId,
     scaffoldComponent,
     workspaceAppScope,
+    workspaceNamespace,
     workspaceReactPortal,
     type Kind,
 } from '@quixomatic/rpf-core/create/scaffold.ts';
@@ -39,7 +39,8 @@ export { KINDS, scaffold, type Kind } from '@quixomatic/rpf-core/create/scaffold
 
 /**
  * `rpforge new component [ns/key | key]`. The id follows the instance's shared rules (create/component-id.ts):
- * the namespace defaults to the workspace app's scope (x_acme_crm), a bare key gets that namespace, React Portal's
+ * the namespace defaults to the workspace's (forge.workspace.json `namespace`, else the app's scope: x_acme_crm; global
+ * applications and plain Global have only the recorded one), a bare key gets that namespace, React Portal's
  * restricted namespaces (app, charts, sn, …) are refused, and another app's scope as the namespace warns.
  * @param ctx the CLI context
  * @param ref the id argument
@@ -53,7 +54,7 @@ export async function newComponent(
     const ws = currentWorkspace(ctx);
     if (!ws) throw usage('No workspace here: run it inside a workspace (forge.workspace.json), or pass --dir');
     const scope = workspaceAppScope(ws);
-    const defaultNs = defaultNamespaceFor(scope);
+    const defaultNs = workspaceNamespace(ws);
     let raw = String(ref || '').replace(/^@/, '');
     if (!raw && ctx.interactive) {
         const name =
@@ -83,7 +84,7 @@ export async function newComponent(
         );
         raw = `${ns}/${key}`;
     }
-    const id = resolveNewComponentId(raw, scope);
+    const id = resolveNewComponentId(raw, scope, defaultNs);
     if (id.problem) throw usage(id.problem);
     if (id.warning && !ctx.out.o.json) ctx.out.line(ctx.out.c.yellow(`warning: ${id.warning}`));
     let kind = o.kind;

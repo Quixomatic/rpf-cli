@@ -20,6 +20,17 @@ import {
     type InitAnswers,
 } from '@quixomatic/rpf-core/create/init.ts';
 import { confirmCreatePlan, dryRunCreatePortal } from '@quixomatic/rpf-core/create/plan-create.ts';
+import {
+    ambiguousMessage,
+    appLabel,
+    findApp,
+    isGlobalKind,
+    namespaceProblemFor,
+    plannedDependency,
+    setRefusal,
+    withKind,
+    type AppLike,
+} from '@quixomatic/rpf-core/apps.ts';
 import { prettierConfigFor } from './workspace.ts';
 import { nearestProject, syncSkills } from './skills.ts';
 import { VERSION } from '#src/version.ts';
@@ -117,6 +128,8 @@ async function pullInto(
         extras: Extras;
         readme?: string;
         retry?: boolean;
+        /** The workspace's component namespace (forge.workspace.json; global applications and plain Global). */
+        namespace?: string;
     },
     step: (s: string) => void
 ): Promise<{ pull: Record<string, unknown>; files: string[] }> {
@@ -136,6 +149,7 @@ async function pullInto(
         out: o.folder,
         updateSet: o.updateSet,
         mode: o.retry ? 'auto' : 'fresh',
+        namespace: o.namespace || undefined,
     });
     const files: string[] = [];
     if (o.extras.prettierrc) {
@@ -186,9 +200,16 @@ async function brandTokens(
     return { tokens, contrast: await contrastSummary(tokens) };
 }
 
-/** Resolves the update set answer: an existing in-progress set (by id or name), or a new one to create. */
-async function resolveSet(client: ForgeClient, appId: string, want: InitAnswers['updateSet']) {
-    const sets: any[] = ((await client.get('/update-sets', { app: appId })) as any).sets || [];
+/**
+ * Resolves the update set answer: an existing in-progress set (by id or name), or a new one to create. A Default set
+ * of a global application or plain Global is refused (those writes need a named set of the app).
+ * @param client the profile's client
+ * @param app the owning application row (its id and kind)
+ * @param want the answer: a set's name or sys_id, or { create: name }
+ * @returns the app's sets, the chosen set's id ('' for a new one), its name and whether it is new
+ */
+async function resolveSet(client: ForgeClient, app: AppLike, want: InitAnswers['updateSet']) {
+    const sets: any[] = ((await client.get('/update-sets', { app: app.id })) as any).sets || [];
     if (typeof want === 'string') {
         const hits = sets.filter((s) => s.id === want || s.name === want);
         if (hits.length !== 1)
@@ -196,6 +217,8 @@ async function resolveSet(client: ForgeClient, appId: string, want: InitAnswers[
                 'bad_answers',
                 `Update set "${want}": ${hits.length ? 'several' : 'no'} in-progress sets match`
             );
+        const refused = setRefusal(hits[0], app);
+        if (refused) throw refusal('bad_answers', refused);
         return { sets, ref: hits[0].id as string, name: hits[0].name as string, isNew: false };
     }
     const name = String(want?.create || '').trim();
@@ -203,6 +226,50 @@ async function resolveSet(client: ForgeClient, appId: string, want: InitAnswers[
     if (sets.some((s) => s.name === name))
         throw refusal('bad_answers', `An in-progress update set "${name}" already exists: pick it instead`);
     return { sets, ref: '', name, isNew: true };
+}
+
+/**
+ * The authoring application an answer names (sys_id, `global`, or a scope name only one app holds), with kind and
+ * label. A shared scope name is refused with `ambiguous_app`, listing the candidates.
+ * @param client the profile's client
+ * @param ref the answer's app
+ * @param instance the instance URL (for the message)
+ * @returns the app row and every authoring row
+ */
+async function answerApp(client: ForgeClient, ref: string, instance: string) {
+    const apps = ((((await client.get('/apps', { list: 'authoring' })) as any).apps || []) as any[]).map((x) =>
+        withKind(x)
+    );
+    const found = findApp(apps, String(ref || ''));
+    if (found.ambiguous)
+        throw Object.assign(refusal('ambiguous_app', ambiguousMessage(ref, found.ambiguous)), {
+            candidates: found.ambiguous,
+        });
+    if (!found.app) throw refusal('bad_answers', `${ref} is not an application you can author in on ${instance}`);
+    return { app: found.app, apps };
+}
+
+/**
+ * The workspace namespace an answer gives, checked: required for global applications and plain Global (no unique
+ * scope name), optional for the others.
+ * @param app the owning application row
+ * @param apps every authoring row
+ * @param namespace the answer
+ * @returns the namespace, or ''
+ */
+function answerNamespace(app: AppLike, apps: AppLike[], namespace: string | undefined): string {
+    const ns = String(namespace || '').trim();
+    if (!ns) {
+        if (isGlobalKind(app))
+            throw refusal(
+                'bad_answers',
+                `${appLabel(app)} has no unique scope name: pick a component namespace for the workspace`
+            );
+        return '';
+    }
+    const problem = namespaceProblemFor(ns, app, apps);
+    if (problem) throw refusal('bad_answers', `Namespace "${ns}": ${problem}`);
+    return ns;
 }
 
 /**
@@ -238,9 +305,11 @@ export function makeCreate() {
                     'helper_missing',
                     `React Portal Global Helpers ${HELPERS_SWITCH}+ is needed on ${instance} (found ${helpers || 'none'})`
                 );
-            const apps: any[] = ((await client.get('/apps', { list: 'authoring' })) as any).apps || [];
-            if (!apps.length)
-                throw refusal('no_apps', `${status.user} can't author in any scoped application on ${instance}`);
+            // Kind and label on every row (derived for older instances): the wizard picks by id and shows badges.
+            const apps = (((await client.get('/apps', { list: 'authoring' })) as any).apps || []).map((x: any) =>
+                withKind(x)
+            );
+            if (!apps.length) throw refusal('no_apps', `${status.user} can't author in any application on ${instance}`);
             return {
                 instance,
                 user: status.user,
@@ -278,10 +347,9 @@ export function makeCreate() {
             if (!isEmptyDir(o.folder))
                 throw refusal('folder_not_empty', `${o.folder} is not empty: pick an empty or new folder`);
             const { client, instance } = clientFor(profile);
-            const apps: any[] = ((await client.get('/apps', { list: 'authoring' })) as any).apps || [];
-            const app = apps.find((x) => x.scope === a.app || x.id === a.app);
-            if (!app) throw refusal('bad_answers', `${a.app} is not an application you can author in on ${instance}`);
-            const set = await resolveSet(client, app.id, a.updateSet);
+            const { app, apps } = await answerApp(client, a.app || '', instance);
+            const namespace = answerNamespace(app, apps, a.namespace);
+            const set = await resolveSet(client, app, a.updateSet);
             const setPlan: any = set.isNew
                 ? await client.post('/write/create_update_set', { app: app.id, name: set.name, dryRun: true })
                 : null;
@@ -310,8 +378,17 @@ export function makeCreate() {
             if (o.extras.skills) local.push('install the agent skills (.claude/skills)');
             return {
                 instance,
-                app: { id: app.id, scope: app.scope, name: app.name, reactPortal: !!app.reactPortal },
+                app: {
+                    id: app.id,
+                    scope: app.scope,
+                    name: app.name,
+                    kind: app.kind,
+                    label: app.label,
+                    reactPortal: app.kind === 'react-portal',
+                },
+                namespace,
                 updateSet: { id: set.ref, name: set.name, isNew: set.isNew },
+                dependency: plannedDependency(plan),
                 plan,
                 counts: groupCounts(plan.creates || []),
                 updateSetPlan: setPlan && setPlan.plan,
@@ -331,10 +408,9 @@ export function makeCreate() {
             step: (s: string) => void
         ) => {
             const { client, instance } = clientFor(profile);
-            const apps: any[] = ((await client.get('/apps', { list: 'authoring' })) as any).apps || [];
-            const app = apps.find((x) => x.scope === a.app || x.id === a.app);
-            if (!app) throw refusal('bad_answers', `${a.app} is not an application you can author in`);
-            const set = await resolveSet(client, app.id, a.updateSet);
+            const { app, apps } = await answerApp(client, a.app || '', instance);
+            const namespace = answerNamespace(app, apps, a.namespace);
+            const set = await resolveSet(client, app, a.updateSet);
             let setRef = set.ref;
             let createdSet: any = null;
             if (!setRef) {
@@ -386,7 +462,8 @@ export function makeCreate() {
                         folder: o.folder,
                         updateSet: setRef,
                         extras: o.extras,
-                        readme: readmeText(a.name || slug, slug, app.scope, set.name, instance),
+                        readme: readmeText(a.name || slug, slug, appLabel(app), set.name, instance),
+                        namespace,
                     },
                     step
                 );
@@ -432,18 +509,23 @@ export function makeCreate() {
                 folder: string;
                 updateSet: string | { create: string };
                 extras: Extras;
+                /** The workspace's component namespace (required for global applications and plain Global). */
+                namespace?: string;
             },
             step: (s: string) => void
         ) => {
             if (!isEmptyDir(o.folder))
                 throw refusal('folder_not_empty', `${o.folder} is not empty: pick an empty or new folder`);
             const { client, instance } = clientFor(profile);
+            const { app, apps } = await answerApp(client, o.app, instance);
+            const namespace = answerNamespace(app, apps, o.namespace);
             let setRef = typeof o.updateSet === 'string' ? o.updateSet : '';
+            if (setRef) setRef = (await resolveSet(client, app, setRef)).ref;
             let createdSet: any = null;
             if (typeof o.updateSet === 'object') {
                 step(`Creating the update set "${o.updateSet.create}"`);
                 const made: any = await client.post('/write/create_update_set', {
-                    app: o.app,
+                    app: app.id,
                     name: o.updateSet.create,
                     dryRun: false,
                 });
@@ -454,11 +536,12 @@ export function makeCreate() {
             const r = await pullInto(
                 client,
                 {
-                    app: o.app,
+                    app: app.id,
                     components: o.components,
                     folder: o.folder,
                     updateSet: setRef,
                     extras: o.extras,
+                    namespace,
                     readme:
                         `# Components\n\nA React Portal component workspace on ${instance}. Pushes write into the update set recorded in forge.workspace.json.\n\n` +
                         '```bash\nrpf dev      # the component stage\nrpf status   # what changed, here and on the instance\nrpf push     # dry run, then the confirmed push\n```\n',

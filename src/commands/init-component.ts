@@ -16,10 +16,14 @@ import { prettierConfigFor } from './workspace.ts';
 import { nearestProject, syncSkills } from './skills.ts';
 import { KINDS, writeNewComponent, type Kind } from './new.ts';
 import { rel, renderPull } from '#src/render.ts';
+import { findApp, isGlobalKind, suggestNamespace } from '@quixomatic/rpf-core/apps.ts';
+import { appLine, authoringApps, namedSet, pickApp, pickNamespace, setChoices } from './app-pick.ts';
 
 /**
  * `rpforge init --component`: a component-only workspace (.plans/component-workspaces.md §3). Asks the owning
- * application (never Global or React Portal) and the update set pushes write into (pick one or create one), then
+ * application (never React Portal; a scoped app, a global application or plain Global), the component namespace for
+ * the two Global kinds, and the update set pushes write into (pick one or create one; never a Default set of a
+ * Global kind), then
  * pulls existing components of that app (--pull) and / or scaffolds a new one (--new), into a folder with the usual
  * extras. Writes nothing to the instance except a new update set when asked for one (planned first; --dry-run stops
  * after the plan).
@@ -33,6 +37,8 @@ const HELPERS_UPDATE_SETS = '1.7.0';
 
 export interface ComponentInitOptions {
     app?: string;
+    /** The workspace's component namespace (required for global applications and plain Global). */
+    namespace?: string;
     updateSet?: string;
     newUpdateSet?: string | boolean;
     pull?: string;
@@ -154,40 +160,24 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
         );
 
     /* ---- application ---- */
-    const apps: any[] = (
+    const listed: any[] =
         ((await step(ctx, 'Reading your applications', () => client.get('/apps', { list: 'authoring' }))) as any)
-            .apps || []
-    ).filter((x: any) => !x.reactPortal);
+            .apps || [];
+    // React Portal itself can't hold a component workspace.
+    const apps = authoringApps(listed, false);
     if (!apps.length)
-        throw new CliError(
-            EXIT.failed,
-            'no_apps',
-            `${status.user} can't author in any scoped application on ${instance}`
-        );
-    let appRef = o.app || '';
-    if (!appRef)
-        appRef = answered(
-            await p.autocomplete({
-                message: 'Which application do the components belong to?',
-                options: apps.map((x) => ({
-                    value: x.scope,
-                    label: `${x.name} (${x.scope})`,
-                    hint: x.current ? 'current' : x.version,
-                })),
-                initialValue: (apps.find((x) => x.current) || {}).scope,
-                maxItems: 12,
-            })
-        ) as string;
-    const app = apps.find((x) => x.scope === appRef || x.id === appRef);
-    if (!app)
-        throw usage(
-            `--app ${appRef}: not an application you can author in on ${instance} (React Portal itself can't hold a component workspace): ${apps.map((x) => x.scope).join(', ')}`
-        );
+        throw new CliError(EXIT.failed, 'no_apps', `${status.user} can't author in any application on ${instance}`);
+    if (o.app && findApp(authoringApps(listed), o.app).app?.kind === 'react-portal')
+        throw usage(`--app ${o.app}: React Portal itself can't hold a component workspace`);
+    const app = await pickApp(client, apps, o.app || '', {
+        message: 'Which application do the components belong to?',
+    });
+    const namespace = await pickNamespace(ctx, app, authoringApps(listed), o.namespace);
 
     /* ---- update set ---- */
     const sets: any[] =
         (
-            (await step(ctx, `Reading ${app.scope}'s update sets`, () =>
+            (await step(ctx, `Reading ${app.label}'s update sets`, () =>
                 client.get('/update-sets', { app: app.id })
             )) as any
         ).sets || [];
@@ -195,15 +185,12 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
     let newSetName =
         typeof o.newUpdateSet === 'string' ? o.newUpdateSet : o.newUpdateSet ? `${app.name} components (rpf)` : '';
     if (o.updateSet) {
-        const hit = sets.filter((s) => s.name === o.updateSet || s.id === o.updateSet);
-        if (hit.length !== 1)
-            throw usage(
-                `--update-set ${o.updateSet}: not one in-progress set of ${app.scope} (${sets.map((s) => s.name).join(', ') || 'none'})`
-            );
-        setRef = hit[0].id;
+        setRef = namedSet(sets, app, o.updateSet).id;
     } else if (!newSetName) {
         const canCreate = cmpVersion(helpers, HELPERS_UPDATE_SETS) >= 0;
-        const options = sets.map((s) => ({
+        // Both Global kinds: Default sets are never offered and nothing is pre-selected but the user's own set.
+        const choice = setChoices(sets, app);
+        const options = choice.sets.map((s) => ({
             value: s.id,
             label: s.name,
             hint: [s.isDefault ? 'default' : '', s.remembered ? 'yours' : ''].filter(Boolean).join(', '),
@@ -213,9 +200,15 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
             throw new CliError(
                 EXIT.failed,
                 'no_update_set',
-                `${app.scope} has no in-progress update set (create one first)`
+                `${app.label} has no ${isGlobalKind(app) ? 'named ' : ''}in-progress update set (create one first)`
             );
-        const v = answered(await p.select({ message: 'Which update set captures the components?', options })) as string;
+        const v = answered(
+            await p.select({
+                message: 'Which update set captures the components?',
+                options,
+                initialValue: choice.initial,
+            })
+        ) as string;
         if (v === '__new__')
             newSetName = answered(
                 await p.text({
@@ -239,7 +232,7 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
             await p.select({
                 message: 'Start with',
                 options: [
-                    { value: 'pull', label: 'Existing components of ' + app.scope },
+                    { value: 'pull', label: 'Existing components of ' + app.label },
                     { value: 'new', label: 'A new component' },
                     { value: 'none', label: 'Nothing yet (rpforge new component / rpforge pull --component later)' },
                 ],
@@ -283,7 +276,7 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
             const id = answered(
                 await p.text({
                     message: 'New component id (<namespace>/<key>)',
-                    placeholder: `${app.scope}/my-widget`,
+                    placeholder: `${namespace || suggestNamespace(app) || 'acme'}/my-widget`,
                     validate: (x) => (COMPONENT_ID_RE.test(String(x || '').trim()) ? undefined : '<namespace>/<key>'),
                 })
             ).trim();
@@ -307,7 +300,7 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
             : existsSync(join(process.cwd(), 'apps'))
               ? join(process.cwd(), 'apps')
               : process.cwd();
-        let name = o.name || defaultComponentFolder(app.scope);
+        let name = o.name || defaultComponentFolder(namespace || suggestNamespace(app) || app.scope);
         if (ctx.interactive && !o.name)
             name = answered(
                 await p.text({
@@ -324,8 +317,10 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
 
     /* ---- plan ---- */
     const plan: string[] = [];
-    if (newSetName) plan.push(`create the update set "${newSetName}" in ${app.scope}`);
-    plan.push(`a component workspace for ${app.scope} in ${rel(folder) || folder}`);
+    if (newSetName) plan.push(`create the update set "${newSetName}" in ${app.label}`);
+    plan.push(
+        `a component workspace for ${appLine(app)} in ${rel(folder) || folder}${namespace ? ` (namespace ${namespace})` : ''}`
+    );
     if (pullIds.length) plan.push(`pull ${pullIds.join(', ')}`);
     if (newIds.length)
         plan.push(`scaffold ${newIds[0]} (${o.kind || 'widget'}), created on the instance by rpforge push`);
@@ -371,6 +366,7 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
             out: folder,
             updateSet: setRef,
             mode: 'fresh',
+            namespace: namespace || undefined,
             tsconfig: o.tsconfig !== false,
         })
     );
@@ -391,7 +387,7 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
     if (o.readme !== false) {
         writeFileSync(
             join(folder, 'README.md'),
-            `# ${app.name} components\n\nA React Portal component workspace (application ${app.scope}) on ${instance}. Pushes write into the update set recorded in forge.workspace.json.\n\n` +
+            `# ${app.name} components\n\nA React Portal component workspace (application ${appLine(app)}) on ${instance}. Pushes write into the update set recorded in forge.workspace.json.\n\n` +
                 '```bash\nrpforge dev               # the component stage: options, params, theme, light / dark, widths\nrpforge new component     # another component\nrpforge pull --component  # bring existing components of the app in\nrpforge status            # what changed, here and on the instance\nrpforge check             # format, lint, compile, the push dry run\nrpforge push              # dry run, then the confirmed push\n```\n'
         );
         files.push('README.md');
@@ -413,7 +409,7 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
     if (human) {
         ctx.out.line('');
         ctx.out.line(
-            k.green(`Component workspace for ${app.scope} ready`) +
+            k.green(`Component workspace for ${app.label} ready`) +
                 k.dim(` (update set ${pulled.updateSet ? `"${pulled.updateSet.name}"` : setRef})`)
         );
         ctx.out.line(`  folder: ${rel(folder) || folder}`);

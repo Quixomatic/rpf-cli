@@ -26,6 +26,18 @@ import { resolveFor, type Ctx } from '#src/context.ts';
 import { answered } from './auth.ts';
 import { prettierConfigFor } from './workspace.ts';
 import { cliText, rel, renderPlan } from '#src/render.ts';
+import {
+    ambiguousMessage,
+    appRefOf,
+    dependencyLine,
+    findApp,
+    manifestApp,
+    offerableSets,
+    plannedDependency,
+    portalAppRef,
+    setRefusal,
+} from '@quixomatic/rpf-core/apps.ts';
+import { appLine, authoringApps } from './app-pick.ts';
 
 /**
  * `rpforge seed <pack-dir>`: put an app pack (a workspace folder: portal.mjs, components/, themes/, assets/) onto an
@@ -216,28 +228,33 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
     const slug = o.slug || inv.slug;
     const name = o.name || inv.name || slug;
     const appWanted = o.app || inv.app;
-    if (!appWanted) throw usage('portal.mjs names no app: pass --app <scope>');
-    const apps: any[] = (
-        (await step(ctx, 'Reading your applications', () => client.get('/apps', { list: 'authoring' }))) as any
-    ).apps;
-    const app = apps.find((x) => x.scope === appWanted || x.id === appWanted);
+    if (!appWanted) throw usage('portal.mjs names no app: pass --app <sys_id or scope>');
+    const apps = authoringApps(
+        ((await step(ctx, 'Reading your applications', () => client.get('/apps', { list: 'authoring' }))) as any).apps
+    );
+    // By id, `global` (plain Global) or a scope name only one app holds: global applications share the scope `global`.
+    const found = findApp(apps, appWanted);
+    if (found.ambiguous) throw usage(ambiguousMessage(appWanted, found.ambiguous), { candidates: found.ambiguous });
+    const app = found.app;
     if (!app)
         throw new CliError(
             EXIT.failed,
             'no_app',
-            `Application ${appWanted} isn't one you can author in on ${instance}${apps.length ? ` (${apps.map((x) => x.scope).join(', ')})` : ''}: install it first, or pass --app`
+            `Application ${appWanted} isn't one you can author in on ${instance}${apps.length ? ` (${apps.map((x) => `${x.label}: ${x.kind === 'scoped' ? x.scope : x.id}`).join(', ')})` : ''}: install it first, or pass --app`
         );
-    if (app.reactPortal)
+    if (app.kind === 'react-portal')
         throw usage(
             "React Portal's own application can't own a seeded portal: pick the app the pack belongs to (--app)"
         );
     const appOverridden = !!o.app && o.app !== inv.app && o.app !== app.id;
 
     const sets: any[] = (
-        (await step(ctx, `Reading ${app.scope}'s update sets`, () =>
+        (await step(ctx, `Reading ${app.label}'s update sets`, () =>
             client.get('/update-sets', { app: app.id })
         )) as any
     ).sets;
+    // Both Global kinds: Default sets are never written (a global application has none; Global Default is refused).
+    const offered = offerableSets(sets, app.kind);
     let setRef = '';
     let setName = '';
     let createSet = false;
@@ -247,31 +264,34 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
         const hit = byName(setName);
         if (hit.length === 1) {
             setRef = hit[0].id;
-            warn(`update set "${setName}" already exists in ${app.scope}: the seed uses it`);
+            if (setRefusal(hit[0], app)) throw usage(`--new-update-set ${setName}: ${setRefusal(hit[0], app)}`);
+            warn(`update set "${setName}" already exists in ${app.label}: the seed uses it`);
         } else createSet = true;
     } else {
         const want = o.updateSet || (appOverridden ? '' : inv.updateSet);
         const hit = want ? byName(want) : [];
+        if (hit.length === 1 && setRefusal(hit[0], app))
+            throw usage(`${o.updateSet ? '--update-set' : 'portal.mjs updateSet'} ${want}: ${setRefusal(hit[0], app)}`);
         if (hit.length === 1) {
             setRef = hit[0].id;
             setName = hit[0].name;
-        } else if (hit.length > 1) throw usage(`Several in-progress update sets of ${app.scope} are named "${want}"`);
+        } else if (hit.length > 1) throw usage(`Several in-progress update sets of ${app.label} are named "${want}"`);
         else if (o.updateSet)
             throw usage(
-                `--update-set ${o.updateSet}: not an in-progress set of ${app.scope} (${sets.map((s) => `"${s.name}"`).join(', ') || 'none'}); --new-update-set creates one`
+                `--update-set ${o.updateSet}: not an in-progress set of ${app.label} (${offered.map((s) => `"${s.name}"`).join(', ') || 'none'}); --new-update-set creates one`
             );
         else {
             const suggested = want || defaultUpdateSetName(name);
             if (!ctx.interactive)
                 throw usage(
-                    `${want ? `Update set "${want}" isn't` : 'No update set is'} in progress in ${app.scope}: pass --new-update-set${want ? ` "${want}"` : ''} (creates "${suggested}") or --update-set <an existing set>`,
-                    { updateSets: sets.map((s) => s.name) }
+                    `${want ? `Update set "${want}" isn't` : 'No update set is'} in progress in ${app.label}: pass --new-update-set${want ? ` "${want}"` : ''} (creates "${suggested}") or --update-set <an existing set>`,
+                    { updateSets: offered.map((s) => s.name) }
                 );
             const v = answered(
                 await p.select({
-                    message: `Which update set of ${app.scope} captures the portal?`,
+                    message: `Which update set of ${app.label} captures the portal?`,
                     options: [{ value: '__new__', label: `Create "${suggested}"`, hint: 'recommended' }].concat(
-                        sets.map((s) => ({
+                        offered.map((s) => ({
                             value: s.id,
                             label: s.name,
                             hint: [s.isDefault ? 'default' : '', s.createdBy].filter(Boolean).join(', '),
@@ -364,7 +384,8 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
         );
         createPlan = planned.plan;
     }
-    const target = { slug, name, app: app.scope, updateSet: setName };
+    // portal.mjs names a global application by sys_id (its scope name `global` is shared), others by scope name.
+    const target = { slug, name, app: portalAppRef(app), updateSet: setName };
     const edits = await retargetPreview(pack, target);
     const planHash = sha256(
         canonicalJson({
@@ -405,7 +426,7 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
         ctx.out.line('');
         ctx.out.line(k.bold(`Seed ${rel(pack)} onto ${instance}`));
         ctx.out.line(
-            `  ${k.dim('portal')} ${slug} ("${name}")   ${k.dim('application')} ${app.name} (${app.scope})   ${k.dim('update set')} "${setName}"${createSet ? k.yellow(' (new)') : ''}`
+            `  ${k.dim('portal')} ${slug} ("${name}")   ${k.dim('application')} ${appLine(app)}   ${k.dim('update set')} "${setName}"${createSet ? k.yellow(' (new)') : ''}`
         );
         for (const c of checks)
             ctx.out.line(
@@ -414,6 +435,8 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
         if (!blocked) {
             ctx.out.line(k.bold('\n1. The empty draft (create_portal, instance dry run)'));
             ctx.out.line('  ' + cliText(createPlan.summary || `Create ${slug}`));
+            const dep = plannedDependency(createPlan);
+            if (dep) ctx.out.line(`  ${k.cyan('dependency')} ${cliText(dependencyLine(dep))}`);
             for (const w of createPlan.warnings || []) ctx.out.line(`  ${k.yellow('!')} ${cliText(w)}`);
             const counts: Record<string, number> = {};
             for (const c of createPlan.creates || []) {
@@ -421,7 +444,7 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
                 counts[t] = (counts[t] || 0) + 1;
             }
             for (const [t, n] of Object.entries(counts)) ctx.out.line(`  ${k.green('+')} ${t} ${n}`);
-            if (setPlan) ctx.out.line(`  ${k.green('+')} update set "${setName}" in ${app.scope}`);
+            if (setPlan) ctx.out.line(`  ${k.green('+')} update set "${setName}" in ${app.label}`);
             ctx.out.line(k.bold('\n2. The pack, force-pushed onto the draft (against an empty base)'));
             const kinds = Object.entries(pushPlan.creates.byKind).filter(([, n]) => n > 0);
             ctx.out.line(
@@ -465,7 +488,7 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
         process.exitCode = EXIT.failed;
         return;
     }
-    const hint = `rpforge seed ${rel(pack)}${o.slug ? ` --slug ${slug}` : ''}${o.name ? ` --name "${name}"` : ''}${o.app ? ` --app ${app.scope}` : ''}${createSet ? ` --new-update-set "${setName}"` : o.updateSet ? ` --update-set "${setName}"` : ''}${o.out ? ` --out ${rel(out)}` : ''} --yes --plan-hash ${planHash}`;
+    const hint = `rpforge seed ${rel(pack)}${o.slug ? ` --slug ${slug}` : ''}${o.name ? ` --name "${name}"` : ''}${o.app ? ` --app ${appRefOf(app)}` : ''}${createSet ? ` --new-update-set "${setName}"` : o.updateSet ? ` --update-set "${setName}"` : ''}${o.out ? ` --out ${rel(out)}` : ''} --yes --plan-hash ${planHash}`;
     if (r.config.forceDryRun) {
         if (human) ctx.out.line(k.yellow('\nDry run only (--dry-run / FORGE_DRY_RUN): nothing written.'));
         ctx.out.result('seed', { ...planned, dryRun: true, next: hint });
@@ -479,7 +502,7 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
     if (ctx.interactive && !ctx.opts.yes) {
         const go = answered(
             await p.confirm({
-                message: `Create the draft ${slug} and push the pack to ${key} (${app.scope}, "${setName}")?`,
+                message: `Create the draft ${slug} and push the pack to ${key} (${app.label}, "${setName}")?`,
                 initialValue: false,
             })
         );
@@ -542,7 +565,7 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
         work,
         {
             url: instance,
-            app: { scope: app.scope, id: app.id, name: app.name },
+            app: manifestApp(app),
             updateSet: { name: setName, id: setRef },
             portal: { slug, id: created.id },
             reactPortal: rp,
@@ -558,7 +581,7 @@ export async function seed(ctx: Ctx, packArg: string, o: SeedOptions): Promise<v
     if (human) {
         ctx.out.line('');
         ctx.out.line(ok ? k.green(`Seeded ${slug} ("${name}") as a draft on ${key}`) : k.red(`The push stopped`));
-        if (createdSet) ctx.out.line(`  update set "${createdSet.name}" created in ${app.scope}`);
+        if (createdSet) ctx.out.line(`  update set "${createdSet.name}" created in ${app.label}`);
         if (created.session) ctx.out.line(k.dim(`  session: ${created.session}`));
         for (const c of retargeted.changed) ctx.out.line(k.dim(`  portal.mjs ${c}`));
         if (preview && preview.studioUrl) ctx.out.line(`  Studio: ${preview.studioUrl}`);
