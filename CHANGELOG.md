@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.15 (unreleased)
+## 1.0.15 (2026-12-15)
 
 - **Git and Prettier run nothing a project names** (rpf-core): `rpf status`, `check`, `pull`, `push` and the rest use
   your own git settings, and a workspace's Prettier configuration only when it is plain data. A script configuration is
