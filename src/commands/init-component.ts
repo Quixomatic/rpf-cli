@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { runGit } from '@quixomatic/rpf-core/git.ts';
 import * as p from '@clack/prompts';
 import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
 import { checkForgeApi } from '@quixomatic/rpf-core/compat.ts';
@@ -393,9 +393,9 @@ export async function initComponent(ctx: Ctx, o: ComponentInitOptions): Promise<
         files.push('README.md');
     }
     if (o.git !== false) {
-        const g = spawnSync('git', ['init', '-q'], { cwd: folder, encoding: 'utf8', windowsHide: true });
+        const g = runGit(['init', '-q'], { cwd: folder });
         if (g.status === 0) files.push('.git/');
-        else ctx.out.info(k.yellow('warn ') + 'git init failed: ' + String(g.stderr || g.error || '').trim());
+        else ctx.out.info(k.yellow('warn ') + 'git init failed: ' + g.stderr);
     }
     if (o.skills !== false) {
         try {

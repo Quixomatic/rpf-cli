@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { runGit } from '@quixomatic/rpf-core/git.ts';
 import * as p from '@clack/prompts';
 import type { Command } from 'commander';
 import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
@@ -1163,9 +1163,9 @@ export async function init(ctx: Ctx, o: InitOptions, cmd: Command): Promise<void
                 files.push('README.md');
             }
             if (extras.git) {
-                const g = spawnSync('git', ['init', '-q'], { cwd: folder, encoding: 'utf8', windowsHide: true });
+                const g = runGit(['init', '-q'], { cwd: folder });
                 if (g.status === 0) files.push('.git/');
-                else ctx.out.info(k.yellow('warn ') + 'git init failed: ' + String(g.stderr || g.error || '').trim());
+                else ctx.out.info(k.yellow('warn ') + 'git init failed: ' + g.stderr);
             }
             if (extras.skills) {
                 // The project the folder belongs to (its repository, else the folder itself).

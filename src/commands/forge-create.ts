@@ -3,7 +3,7 @@ import { COMPONENT_FEATURE } from './init-component.ts';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { runGit } from '@quixomatic/rpf-core/git.ts';
 import { ForgeClient } from '@quixomatic/rpf-core/client.ts';
 import { checkForgeApi } from '@quixomatic/rpf-core/compat.ts';
 import { configProblem } from '@quixomatic/rpf-core/config.ts';
@@ -166,9 +166,9 @@ async function pullInto(
     }
     if (o.extras.git) {
         step('git init');
-        const g = spawnSync('git', ['init', '-q'], { cwd: o.folder, encoding: 'utf8', windowsHide: true });
+        const g = runGit(['init', '-q'], { cwd: o.folder });
         if (g.status === 0) files.push('.git/');
-        else step(`git init failed: ${String(g.stderr || g.error || '').trim()}`);
+        else step(`git init failed: ${g.stderr}`);
     }
     if (o.extras.skills) {
         step('Installing the agent skills');

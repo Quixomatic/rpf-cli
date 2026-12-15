@@ -130,10 +130,20 @@ export async function doctor(ctx: Ctx, o: { quick?: boolean }): Promise<void> {
     const skills = skillsHealth(ctx.opts.dir);
     if (skills) add({ id: 'skills', ...skills });
     const git = spawnSync('git', ['--version'], { encoding: 'utf8', windowsHide: true });
+    const version = /(\d+)\.(\d+)/.exec(String(git.stdout || ''));
+    // rpf checks a project's git settings before it uses git there (rpf-core git.ts), which needs 2.26.
+    const old = !!version && Number(version[1]) * 1000 + Number(version[2]) < 2026;
     add(
-        git.status === 0
-            ? { id: 'git', level: 'ok', message: String(git.stdout).trim() }
-            : { id: 'git', level: 'warn', message: 'git not on PATH', fix: 'workspace merges (resolve merge) need git' }
+        git.status !== 0
+            ? { id: 'git', level: 'warn', message: 'git not on PATH', fix: 'workspace merges (resolve merge) need git' }
+            : old
+              ? {
+                    id: 'git',
+                    level: 'warn',
+                    message: String(git.stdout).trim(),
+                    fix: "update git to 2.26 or later: rpf can't use this one in a project",
+                }
+              : { id: 'git', level: 'ok', message: String(git.stdout).trim() }
     );
 
     /* ---- profiles and the credential store ---- */

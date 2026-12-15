@@ -81,38 +81,9 @@ function requireWorkspace(ctx: Ctx): string {
     return ws;
 }
 
-const PRETTIER_FILES = [
-    '.prettierrc',
-    '.prettierrc.json',
-    '.prettierrc.json5',
-    '.prettierrc.yaml',
-    '.prettierrc.yml',
-    '.prettierrc.toml',
-    '.prettierrc.js',
-    '.prettierrc.cjs',
-    '.prettierrc.mjs',
-    'prettier.config.js',
-    'prettier.config.cjs',
-    'prettier.config.mjs',
-];
-
-/** A file path whose nearest Prettier config applies ('' = none found: React Portal's style, built in). */
+/** The file path the engine looks for a Prettier configuration from: the workspace's portal.mjs (prettier-config.ts). */
 export function prettierConfigFor(dir: string): string {
-    let d = resolve(dir);
-    for (;;) {
-        if (PRETTIER_FILES.some((f) => existsSync(join(d, f)))) return join(dir, 'portal.mjs');
-        const pkg = join(d, 'package.json');
-        if (existsSync(pkg)) {
-            try {
-                if (JSON.parse(readFileSync(pkg, 'utf8')).prettier) return join(dir, 'portal.mjs');
-            } catch {
-                // Not JSON: not a Prettier config either.
-            }
-        }
-        const up = dirname(d);
-        if (up === d) return '';
-        d = up;
-    }
+    return join(resolve(dir), 'portal.mjs');
 }
 
 /** Point the engine at this run's folders: new workspaces in `base`, Prettier from `styleFrom`'s nearest config. */
