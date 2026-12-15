@@ -4,7 +4,7 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
-## 1.0.14 (unreleased)
+## 1.0.14 (2026-12-15)
 
 - **`portal.mjs` is read as data** (rpf-core): every command that reads one refuses code in it, with the line and column,
   and never runs it.
