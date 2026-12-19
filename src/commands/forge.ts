@@ -177,6 +177,20 @@ export function makeForgeCore() {
                 return '';
             }
         },
+        /**
+         * The instance's own production verdict (React Portal's dev/status), for Forge's approvals: a production
+         * write never runs without a card. null when it can't say (no profile, an older React Portal, offline).
+         */
+        instanceProduction: async (dir: string): Promise<boolean | null> => {
+            try {
+                const s: any = await workspaceClient(dir).get('/dev/status');
+                const p = s?.production;
+                const v = p && typeof p === 'object' ? p.production : p;
+                return typeof v === 'boolean' ? v : null;
+            } catch {
+                return null;
+            }
+        },
         startDevServer: async (
             dir: string,
             log: (line: string) => void,

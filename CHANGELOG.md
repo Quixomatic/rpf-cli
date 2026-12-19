@@ -4,6 +4,12 @@
 (`rpf doctor`), not the version number. From 1.0.0 the public rpf packages (`@quixomatic/rpf`, `rpf-core`,
 `rpf-dev-host`, `rpf-mcp`, `rpf-forge`) and the desktop app are released in lockstep, with one version.
 
+## 1.0.16 (unreleased)
+
+- **Forge asks the instance whether it is production.** `rpf forge` reads React Portal's own verdict
+  (`dev/status`) so Forge never lets a write to a production instance run without an approval card; an instance
+  that can't say counts as production.
+
 ## 1.0.15 (2026-12-15)
 
 - **Git and Prettier run nothing a project names** (rpf-core): `rpf status`, `check`, `pull`, `push` and the rest use
