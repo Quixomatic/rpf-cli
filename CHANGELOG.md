@@ -9,6 +9,8 @@
 - **Forge asks the instance whether it is production.** `rpf forge` reads React Portal's own verdict
   (`dev/status`) so Forge never lets a write to a production instance run without an approval card; an instance
   that can't say counts as production.
+- **Browser sign-in can't be cancelled or crashed by another page** (`rpf auth login`, and signing in from
+  `rpf forge`): only the redirect with the sign-in's own state ends the wait (rpf-core).
 
 ## 1.0.15 (2026-12-15)
 
